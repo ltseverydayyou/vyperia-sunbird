@@ -59,7 +59,7 @@ function row(plugin) {
   const name = `[${plugin.name}](${source})`;
   const port = ports.get(plugin.id);
   if (port) return [name, `\`vyperia-${port}\``, notes[plugin.id]];
-  if (plugin.id === "pinDMs") return [name, "Native PinDMs port", "Native DM category relocation and persistent shortcuts; Windows Phoenix 0.1.0.2383 only."];
+  if (plugin.id === "pinDms") return [name, "Native PinDMs port", "Native DM category relocation and persistent shortcuts; Windows Phoenix 0.1.0.2383 only."];
   if (plugin.id === "consoleShortcuts") return [name, "Native runtime", "Ctrl+Shift+I, Ctrl+Shift+J, Ctrl+Shift+C and F12 open Sunbird DevTools on supported desktop builds."];
   if (Object.hasOwn(bundled, plugin.id)) return [name, "Sunbird equivalent", `\`${bundled[plugin.id]}\` in Sunbird 0.6.7. Feature coverage can differ.`];
   if (/\.(?:web|browser|dev)$/.test(plugin.id)) return [name, "Web or developer target", "Targets browser or Vencord tooling."];
