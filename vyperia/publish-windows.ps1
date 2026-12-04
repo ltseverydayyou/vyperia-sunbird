@@ -38,8 +38,16 @@ try {
             if ($Code -eq '404') {
                 & glab api --method PUT --header 'Content-Type: application/octet-stream' --input $File.FullName $Api --silent
                 if ($LASTEXITCODE) { throw "Upload failed: $Relative" }
-                & curl.exe --fail --silent --show-error --location --output $Check --max-time 120 $Url
-                if ($LASTEXITCODE) { throw "Public download failed: $Relative" }
+                $Code=$null
+                foreach ($Try in 1..5) {
+                    if ($Try -gt 1) { Start-Sleep -Seconds $Try }
+                    $Probe="$($Url)?verify=$([guid]::NewGuid().ToString('N'))"
+                    $Code=& curl.exe --silent --location --output $Check --write-out '%{http_code}' --max-time 120 $Probe
+                    if ($LASTEXITCODE) { throw "Cannot query $Relative after uploading" }
+                    if ($Code -eq '200') { break }
+                    if ($Code -notin @('404','429','502','503','504')) { break }
+                }
+                if ($Code -ne '200') { throw "Public download returned HTTP $Code for $Relative" }
             } elseif ($Code -ne '200') { throw "Unexpected HTTP $Code for $Relative" }
             if ((Get-FileHash -LiteralPath $Check).Hash -ne (Get-FileHash -LiteralPath $File.FullName).Hash) { throw "Remote file differs: $Relative" }
             Write-Output "Verified $Relative"
