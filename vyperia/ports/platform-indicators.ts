@@ -4,9 +4,10 @@ type Clients = Partial<Record<Client, Status>>;
 type Presence = { user?: { id?: string; bot?: boolean }; user_id?: string; status?: string; client_status?: Clients | null };
 type Member = { user?: { id?: string; bot?: boolean }; presence?: Presence };
 type Session = { session_id?: string; status?: string; client_info?: { client?: string } };
+type PlatformRow = string | [string, string] | { platform: string; status?: string };
 type CachedPresence = {
   status?: string;
-  platforms?: string[] | { platform: string; status?: string }[] | Record<string, string>;
+  platforms?: PlatformRow[] | Record<string, string>;
   mobile_online?: boolean;
   vr_online?: boolean;
 };
@@ -187,11 +188,13 @@ function readNative(id: string, raw?: CachedPresence) {
   const values = raw.platforms;
   for (const { id: key } of platforms) {
     if (Array.isArray(values)) {
-      const active = values.find(value => typeof value === "string"
-        ? value.toLowerCase() === key
-        : typeof value?.platform === "string" && value.platform.toLowerCase() === key);
+      const active = values.find(value => {
+        const name = typeof value === "string" ? value : Array.isArray(value) ? value[0] : value?.platform;
+        return typeof name === "string" && name.toLowerCase() === key;
+      });
       if (active) {
-        const color = (typeof active === "string" ? undefined : statusOf(active.status)) ?? status;
+        const rawStatus = typeof active === "string" ? undefined : Array.isArray(active) ? active[1] : active.status;
+        const color = statusOf(rawStatus) ?? status;
         if (color) next[key] = color;
       }
     } else {

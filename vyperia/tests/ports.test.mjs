@@ -152,12 +152,15 @@ test("session events use the best status per platform and reset on a new account
 
 test("platform icons can use Phoenix's local presence store", async () => {
   const host = harness("platform-indicators", {}, id =>
-    id === testUser ? { status: "idle", platforms: ["web"], mobile_online: true } : null,
+    id === testUser ? { status: "idle", platforms: [["desktop", "dnd"], ["web", "online"]], mobile_online: true } : null,
   );
   const member = host.spec("addMemberDecoration");
   assert.equal(member.render({ userId: testUser }), undefined);
   await new Promise(setImmediate);
-  assert.equal(member.render({ userId: testUser }).text, "Mobile · Web");
+  const badge = member.render({ userId: testUser });
+  assert.equal(badge.text, "Desktop · Mobile · Web");
+  assert.equal(badge.icons[0].color, 0xfff23f43);
+  assert.equal(badge.icons[2].color, 0xff23a55a);
   assert.equal(member.render({ userId: other }), undefined);
   host.unload();
 });
