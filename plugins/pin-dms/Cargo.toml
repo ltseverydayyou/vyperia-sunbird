@@ -1,0 +1,11 @@
+[package]
+name = "pin-dms"
+version = "2.3.0"
+edition.workspace = true
+publish.workspace = true
+[lib]
+crate-type = ["cdylib"]
+[dependencies]
+sunbird-sdk = { workspace = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

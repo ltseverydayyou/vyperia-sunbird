@@ -30,6 +30,7 @@ members  = [
   "permissions-viewer",
   "quick-delete",
   "platform-indicators",
+  "pin-dms",
   "read-all",
   "relationship-notifier",
   "reverse-image-search",

@@ -2094,6 +2094,8 @@ impl ui::Host for Guest {
          "account-actions" => MountSlot::AccountActions,
          "header-actions" => MountSlot::HeaderActions,
          "server-list" => MountSlot::ServerList,
+         "dm-list" => MountSlot::DmList,
+         "dm-list-native" => MountSlot::DmNative,
          "settings-page" => return Err(ui::UiError::NotOnThisPlatform),
          _ => return Err(ui::UiError::NotFoundInThisBuild),
       };
@@ -2491,3 +2493,5 @@ mod tests {
       );
    }
 }
+
+

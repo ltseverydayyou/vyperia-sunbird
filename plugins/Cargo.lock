@@ -306,6 +306,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "pin-dms"
+version = "2.3.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sunbird-sdk",
+]
+
+[[package]]
 name = "platform-indicators"
 version = "1.0.1"
 dependencies = [

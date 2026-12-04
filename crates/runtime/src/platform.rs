@@ -46,6 +46,8 @@ pub enum MountSlot {
    AccountActions,
    HeaderActions,
    ServerList,
+   DmList,
+   DmNative,
 }
 
 #[derive(Clone, Debug)]
@@ -768,3 +770,5 @@ pub trait Platform: Sync {
    /// asks it again.
    fn redecorate(&self, _decorator: &WasmDecorator, _id: Option<u64>) {}
 }
+
+

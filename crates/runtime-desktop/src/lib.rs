@@ -383,6 +383,7 @@ pub fn prepare(home: &Path) -> Result<(), Error> {
    feature("icons", || icons::install(&image, &ix));
    feature("composer", || composer::install(&ix));
    feature("composer_buttons", || composer::buttons::install(&image, &ix));
+   feature("dm_native", || composer::buttons::native_dm::install(&image, &ix));
    feature("user_panel", || user_panel::install(&image, &ix));
    if X86_CODE {
       views::install(&ix);
@@ -712,6 +713,8 @@ impl Platform for Desktop {
          MountSlot::AccountActions => buttons::account_hooked(),
          MountSlot::HeaderActions => toolbar::ready(),
          MountSlot::ServerList => server_list::ready(),
+         MountSlot::DmList => buttons::ids_hooked() && crate::gpui::supports_push_any(),
+         MountSlot::DmNative => buttons::native_dm::ready(),
       };
       if !drawn {
          return Err(UiRefusal::NotFoundInThisBuild);
@@ -734,11 +737,11 @@ impl Platform for Desktop {
          .copied();
       let label = button.label.clone();
       match slot {
-         Some(slot @ (MountSlot::ComposerActions | MountSlot::AccountActions)) => {
-            let place = if slot == MountSlot::AccountActions {
-               buttons::Place::Account
-            } else {
-               buttons::Place::Composer
+         Some(slot @ (MountSlot::ComposerActions | MountSlot::AccountActions | MountSlot::DmList)) => {
+            let place = match slot {
+               MountSlot::AccountActions => buttons::Place::Account,
+               MountSlot::DmList => buttons::Place::DmList,
+               _ => buttons::Place::Composer,
             };
             let icon = button.icon.as_ref().and_then(icons::path);
             buttons::set(place, buttons::Button {
@@ -761,6 +764,7 @@ impl Platform for Desktop {
             }
          },
          Some(MountSlot::ServerList) => server_list::set(server_list::Button { id, label }),
+         Some(MountSlot::DmNative) => buttons::native_dm::set(buttons::Button {id,label,tint:button.active.then_some(ACCENT),icon:None}),
          None => {},
       }
    }
@@ -771,9 +775,10 @@ impl Platform for Desktop {
          .unwrap_or_else(PoisonError::into_inner)
          .remove(&id);
       match slot {
-         Some(MountSlot::ComposerActions | MountSlot::AccountActions) => buttons::remove(&[id]),
+         Some(MountSlot::ComposerActions | MountSlot::AccountActions | MountSlot::DmList) => buttons::remove(&[id]),
          Some(MountSlot::HeaderActions) => toolbar::remove(id),
          Some(MountSlot::ServerList) => server_list::remove(&[id]),
+         Some(MountSlot::DmNative) => buttons::native_dm::remove(id),
          None => folder_icons::remove(id),
       }
    }
@@ -1689,3 +1694,5 @@ fn command_route(body: &[u8]) -> remote::Reply {
       Err(err) => remote::err("409 Conflict", &format!("{err:?}")),
    }
 }
+
+

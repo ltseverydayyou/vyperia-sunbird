@@ -57,6 +57,186 @@ pub fn hide_gift(hide: bool) -> bool {
 }
 
 pub mod buttons {
+   pub mod native_dm {
+      use super::{Button, Image, icon_button, gpui, RawAnyElement, RawDiv, W_FULL, style_div, push_div, push_any, write_any, ptr, Mutex, OnceLock, PoisonError, Ordering, accessories};
+      use std::{collections::{HashMap, HashSet}, sync::atomic::AtomicBool};
+      type ItemFn = unsafe extern "C" fn(*mut RawAnyElement, usize, usize, usize, usize, usize, usize) -> *mut RawAnyElement;
+      type RenderFn = unsafe extern "C" fn(usize, usize, usize, usize, usize) -> usize;
+      type StateFn = unsafe extern "C" fn(usize) -> usize;
+      type MeasureFn = unsafe extern "C" fn(usize);
+      struct Hooks { item: ItemFn, lookup: usize }
+      struct Render { original: RenderFn, state: StateFn, remeasure: MeasureFn }
+      static HOOKS: OnceLock<Hooks> = OnceLock::new();
+      static RENDER: OnceLock<Render> = OnceLock::new();
+      static BUTTONS: Mutex<Vec<Button>> = Mutex::new(Vec::new());
+      static DIRTY: AtomicBool = AtomicBool::new(true);
+      static READY: AtomicBool = AtomicBool::new(false);
+      struct Group { heading: Button, collapsed: bool, ids: Vec<u64> }
+      struct Plan { source: Option<usize>, headings: Vec<Button> }
+
+      pub fn ready() -> bool { READY.load(Ordering::Acquire) }
+      pub fn set(button: Button) {
+         let mut rows = BUTTONS.lock().unwrap_or_else(PoisonError::into_inner);
+         if let Some(old) = rows.iter_mut().find(|old| old.id == button.id) { *old = button; } else { rows.push(button); }
+         drop(rows);
+         DIRTY.store(true, Ordering::Release);
+         accessories::invalidate_discord_windows();
+      }
+      pub fn remove(id: u64) {
+         let mut rows = BUTTONS.lock().unwrap_or_else(PoisonError::into_inner);
+         rows.retain(|b| b.id != id);
+         drop(rows);
+         DIRTY.store(true, Ordering::Release);
+         accessories::invalidate_discord_windows();
+      }
+      pub fn install(image: &Image<'static>, ix: &crate::located::LazyIndex<'_>) {
+         #[cfg(all(windows, target_arch="x86_64"))]
+         {
+            if !gpui::supports_push_any() { return; }
+            let Ok(row) = crate::located::DM_ROW.get(ix) else { return; };
+            let Some(base) = row.func.checked_sub(0xd64401) else { return; };
+            let item = base + 0xf78585c;
+            let render = base + 0xf7864f9;
+            let lookup = base + 0x99353ee;
+            let state = base + 0xb096ed0;
+            let Ok(rail) = crate::located::RAIL_LIST.get(ix) else { return; };
+            if rail.remeasure != base + 0x74965c0
+               || image.read(base+0x16fcac58,11) != Some(b"dm-list-box")
+               || image.read(item,12) != Some(&[0x55,0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x56,0x57,0x53])
+               || image.read(render,10) != Some(&[0x55,0x41,0x57,0x41,0x56,0x41,0x54,0x56,0x57,0x53])
+               || image.read(lookup,7) != Some(&[0x56,0x57,0x48,0x83,0xec,0x48,0x48])
+               || !image.is_code(state) {
+               log::warn!("native DM grouping: unsupported Phoenix binary");
+               return;
+            }
+            let Some(original) = (unsafe { crate::hook_sret::<RenderFn>(image,render,render_hook as *const () as usize,"native DM list") }) else { return; };
+            let _ = RENDER.set(Render { original, state: unsafe { std::mem::transmute::<usize,StateFn>(state) }, remeasure: unsafe { std::mem::transmute::<usize,MeasureFn>(rail.remeasure) } });
+            let Some(original) = (unsafe { crate::hook_sret::<ItemFn>(image,item,item_hook as *const () as usize,"native DM items") }) else { return; };
+            let _ = HOOKS.set(Hooks { item:original, lookup });
+            READY.store(true, Ordering::Release);
+            log::info!("native DM grouping enabled");
+         }
+      }
+      unsafe extern "C" fn render_hook(out:usize, ws:usize, cache:usize, win:usize, cx:usize) -> usize {
+         let r = RENDER.wait();
+         if cache != 0 && DIRTY.swap(false,Ordering::AcqRel) {
+            let state = unsafe { (r.state)(cache+0x4c8) };
+            if state != 0 {
+               let field = state+0x28;
+               let rc = unsafe { (field as *const usize).read_unaligned() };
+               if rc > 0x10000 && rc % 8 == 0 && unsafe { ((rc+0x10) as *const usize).read_unaligned() } == 0 {
+                  unsafe { (r.remeasure)(field) };
+               } else { DIRTY.store(true,Ordering::Release); }
+            } else { DIRTY.store(true,Ordering::Release); }
+         }
+         unsafe { (r.original)(out,ws,cache,win,cx) }
+      }
+      #[cfg(all(windows,target_arch="x86_64"))]
+      unsafe fn ordered_ids(lookup:usize, ws:usize, app:usize) -> Option<Vec<u64>> {
+         let ptr:usize;
+         let len:usize;
+         unsafe {
+            core::arch::asm!(
+               "sub rsp, 32",
+               "call {lookup}",
+               "add rsp, 32",
+               lookup = in(reg) lookup,
+               in("rcx") ws,
+               inlateout("rdx") app => len,
+               lateout("rax") ptr,
+               clobber_abi("win64"),
+            );
+         }
+         if len > 20000 || ptr < 8 || ptr % 8 != 0 { return None; }
+         if len == 0 { return Some(Vec::new()); }
+         if ptr < 0x10000 { return None; }
+         Some(unsafe { std::slice::from_raw_parts(ptr as *const u64,len) }.to_vec())
+      }
+      fn plan(buttons:&[Button], ids:&[u64], header:usize, index:usize) -> Option<Plan> {
+         if index < header { return None; }
+         let mut groups:Vec<Group> = Vec::new();
+         let mut headings:Vec<Button> = Vec::new();
+         for b in buttons {
+            if let Some(label)=b.label.strip_prefix("m:") {
+               let mut b=b.clone(); b.label=label.into(); headings.push(b);
+            } else if let Some(label)=b.label.strip_prefix("g0:").or_else(||b.label.strip_prefix("g1:")) {
+               let mut b2=b.clone(); b2.label=label.into();
+               groups.push(Group{heading:b2,collapsed:b.label.starts_with("g1:"),ids:Vec::new()});
+            } else if let Some(id)=b.label.strip_prefix("p:").and_then(|v|v.parse::<u64>().ok()) {
+               if let Some(g)=groups.last_mut() { g.ids.push(id); }
+            }
+         }
+         if groups.is_empty() && headings.is_empty() { return None; }
+         let positions:HashMap<u64,usize> = ids.iter().enumerate().map(|(i,id)|(*id,i+header+1)).collect();
+         if positions.len()!=ids.len() { return None; }
+         let mut taken=HashSet::new();
+         let mut plans=Vec::new();
+         for g in groups {
+            headings.push(g.heading);
+            for id in g.ids {
+               if let Some(&source)=positions.get(&id) {
+                  if !taken.insert(source) { continue; }
+                  plans.push(Plan{source:if g.collapsed {None} else {Some(source)},headings:std::mem::take(&mut headings)});
+               }
+            }
+         }
+         plans.push(Plan{source:Some(header),headings});
+         for i in header+1..header+1+ids.len() {
+            if !taken.contains(&i) {plans.push(Plan{source:Some(i),headings:Vec::new()});}
+         }
+         let at=index-header;
+         if at>=plans.len() {return None;}
+         Some(plans.swap_remove(at))
+      }
+      unsafe extern "C" fn item_hook(out:*mut RawAnyElement, ws:usize, cache:usize, index:usize, props:usize, win:usize, cx:usize) -> *mut RawAnyElement {
+         let h=HOOKS.wait();
+         let original=h.item;
+         #[cfg(all(windows,target_arch="x86_64"))]
+         if ready() && !out.is_null() && ws!=0 && cache!=0 && props!=0 && cx!=0 {
+            let buttons=BUTTONS.lock().unwrap_or_else(PoisonError::into_inner).clone();
+            if !buttons.is_empty() {
+               let count=unsafe { ((props+0x10) as *const usize).read_unaligned() };
+               let flag=unsafe { *((props+0x18) as *const u8) };
+               if count<=32 && flag<=1 {
+                  let header=count+flag as usize;
+                  if index>=header {
+                     let app=unsafe { (cx as *const usize).read_unaligned() };
+                     if app!=0 {
+                        if let Some(ids)=unsafe {ordered_ids(h.lookup,ws,app)} {
+                           if let Some(p)=plan(&buttons,&ids,header,index) {
+                              if p.headings.is_empty() {
+                                 if let Some(i)=p.source {return unsafe {original(out,ws,cache,i,props,win,cx)};}
+                              }
+                              if let Some(mut column)=gpui::v_stack(0.0) {
+                                 style_div(&mut column,|s| {s.length(s.at.size[0],W_FULL);});
+                                 for b in p.headings {
+                                    if let Some(mut cell)=icon_button(&b,0.375) {
+                                       style_div(&mut cell,|s|s.length(s.at.size[0],W_FULL));
+                                       column=push_div(column,cell);
+                                    }
+                                 }
+                                 if let Some(i)=p.source {
+                                    let ret=unsafe {original(out,ws,cache,i,props,win,cx)};
+                                    if ret.is_null() {return ret;}
+                                    let mut native=unsafe {ptr::read(ret)};
+                                    if !push_any(&mut column,&mut native) {
+                                       unsafe {ptr::write(ret,native)};
+                                       return ret;
+                                    }
+                                 }
+                                 write_any(column,out);
+                                 return out;
+                              }
+                           }
+                        }
+                     }
+                  }
+               }
+            }
+         }
+         unsafe {original(out,ws,cache,index,props,win,cx)}
+      }
+   }
    use std::{
       cell::Cell,
       ffi::c_void,
@@ -114,6 +294,7 @@ pub mod buttons {
 
    /// A plugin button as the render draws it: its icon, else its label, in
    /// its `tint` while it has one.
+   #[derive(Clone)]
    pub struct Button {
       pub id:    u64,
       pub label: String,
@@ -130,15 +311,18 @@ pub mod buttons {
       Composer,
       /// The account row at the foot of the channel list, ahead of Mute.
       Account,
+      DmList,
    }
 
    static BUTTONS: Mutex<Vec<Button>> = Mutex::new(Vec::new());
    static ACCOUNT: Mutex<Vec<Button>> = Mutex::new(Vec::new());
+   static DM_LIST: Mutex<Vec<Button>> = Mutex::new(Vec::new());
 
    fn list(place: Place) -> &'static Mutex<Vec<Button>> {
       match place {
          Place::Composer => &BUTTONS,
          Place::Account => &ACCOUNT,
+         Place::DmList => &DM_LIST,
       }
    }
 
@@ -172,7 +356,7 @@ pub mod buttons {
    /// Stops drawing the buttons `ids`, wherever they are.
    pub fn remove(ids: &[u64]) {
       let mut gone = false;
-      for place in [Place::Composer, Place::Account] {
+      for place in [Place::Composer, Place::Account, Place::DmList] {
          let mut buttons = list(place).lock().unwrap_or_else(PoisonError::into_inner);
          let before = buttons.len();
          buttons.retain(|button| !ids.contains(&button.id));
@@ -227,6 +411,7 @@ pub mod buttons {
    /// The account row's microphone button and its menu chevron, which the
    /// account buttons go ahead of.
    const ACCOUNT_ANCHOR: &[u8] = b"account-input-pair";
+   const DM_LIST_ANCHOR: &[u8] = b"dm-list-box";
    /// The account row's buttons are 2rem boxes around 1.25rem icons.
    const ACCOUNT_PAD_REMS: f32 = 0.375;
    /// The chat bar's icons sit 2.5rem apart, so they follow Discord's zoom:
@@ -275,10 +460,12 @@ pub mod buttons {
       let out = unsafe { orig(out, div, id, len) };
       let in_bar = IN_BAR.get();
       let in_panel = crate::user_panel::inside();
-      if (in_bar || in_panel) && !out.is_null() && !id.is_null() {
+      if (in_bar || in_panel || len == DM_LIST_ANCHOR.len()) && !out.is_null() && !id.is_null() {
          // SAFETY: the id, `len` bytes.
          let id = unsafe { std::slice::from_raw_parts(id, len) };
-         if in_bar && id == ANCHOR {
+         if id == DM_LIST_ANCHOR {
+            let _ = panic::catch_unwind(AssertUnwindSafe(|| join_dm_list(out)));
+         } else if in_bar && id == ANCHOR {
             let _ = panic::catch_unwind(AssertUnwindSafe(|| join(out)));
          } else if in_panel && id == crate::user_panel::ANCHOR {
             crate::user_panel::join(out);
@@ -352,6 +539,25 @@ pub mod buttons {
       let div = unsafe { ptr::read(pair) };
       // SAFETY: as above.
       unsafe { ptr::write(pair, push_div(div, ours)) };
+   }
+
+   fn join_dm_list(wrapper: *mut RawDiv) {
+      let buttons = DM_LIST.lock().unwrap_or_else(PoisonError::into_inner);
+      if buttons.is_empty() { return; }
+      let Some(mut section) = gpui::v_stack(1.0) else { return; };
+      style_div(&mut section, |s| {
+         s.length(s.at.size[0], W_FULL);
+         s.lengths(&s.at.padding, gpui_px(4.0));
+      });
+      for button in buttons.iter() {
+         if let Some(mut cell) = icon_button(button, 0.375) {
+            style_div(&mut cell, |s| s.length(s.at.size[0], W_FULL));
+            section = push_div(section, cell);
+         }
+      }
+      drop(buttons);
+      let div = unsafe { ptr::read(wrapper) };
+      unsafe { ptr::write(wrapper, push_div(div, section)) };
    }
 
    /// `row` with `cell` added, inside a tooltip of `button`'s label when
@@ -632,3 +838,6 @@ pub mod buttons {
       })
    }
 }
+
+
+
