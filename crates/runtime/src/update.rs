@@ -37,13 +37,11 @@ use crate::{
 };
 /// This build's version, `<UTC commit date>-<short hash>` (`build.rs`).
 pub const VERSION: &str = env!("PHOENIX_VERSION");
-pub const SITE: &str = "https://sunbird.tools/";
-pub const ASSETS: &str = "https://assets.sunbird.tools/";
-/// The released Windows launchers. Google Safe Browsing flagged the whole site
-/// for serving them unsigned, so GitHub serves them until they are signed.
-pub const RELEASES: &str = "https://github.com/sunbird-tools/sunbird/releases/latest/download/";
-/// The worker serves `web/discord.json` from main between site releases.
-pub const DISCORD_BUILDS: &str = "https://update.sunbird.tools/discord.json";
+pub const SITE: &str = "https://gitlab.com/ltseverydayyou/vyperia-sunbird/";
+pub const ASSETS: &str =
+   "https://gitlab.com/ltseverydayyou/vyperia-sunbird/-/releases/permalink/latest/downloads/";
+pub const DISCORD_BUILDS: &str =
+   "https://gitlab.com/ltseverydayyou/vyperia-sunbird/-/raw/main/web/discord.json";
 
 /// Where `bundle-plugins.ts` reads the version from the loader the site ships.
 #[used]
@@ -278,13 +276,31 @@ pub fn outdated(min_sunbird: &str) -> bool {
    min_sunbird > VERSION
 }
 
+fn loader_asset() -> Option<&'static str> {
+   match (std::env::consts::OS, std::env::consts::ARCH) {
+      ("windows", "x86_64") => Some("phoenix-windows-x86_64.dll"),
+      ("windows", "aarch64") => Some("phoenix-windows-aarch64.dll"),
+      ("linux", "x86_64") => Some("libphoenix-linux-x86_64.so"),
+      ("linux", "aarch64") => Some("libphoenix-linux-aarch64.so"),
+      ("macos", "x86_64") => Some("libphoenix-macos-x86_64.dylib"),
+      ("macos", "aarch64") => Some("libphoenix-macos-arm64.dylib"),
+      ("android", "aarch64") => Some("libphoenix-android-arm64.so"),
+      ("android", "arm") => Some("libphoenix-android-armv7.so"),
+      ("android", "x86_64") => Some("libphoenix-android-x86_64.so"),
+      ("ios", "aarch64") => Some("libphoenix-ios.dylib"),
+      _ => None,
+   }
+}
+
 /// Asks the site what this install lacks, and remembers it for [`found`].
 /// `None` means up to date.
 fn query() -> Result<Option<Update>, String> {
    let body = crate::fetch::get(&format!("{ASSETS}version.json")).map_err(|err| err.to_string())?;
    let site =
       serde_json::from_slice::<Site>(&body).map_err(|err| format!("version.json: {err}"))?;
-   let loader = (site.loader.as_str() > VERSION).then_some(site.loader);
+   let loader = (site.loader.as_str() > VERSION
+      && loader_asset().is_some_and(|asset| site.loader_crcs.contains_key(asset)))
+   .then_some(site.loader);
    let updates_loader = crate::platform().is_some_and(<dyn crate::Platform>::updates_loader);
    // Plugins come along with an in-app loader update, so one tap brings both. Elsewhere the
    // site's plugins would run on this older loader, so they wait for the new one.
@@ -352,14 +368,6 @@ pub fn launcher_crcs() -> BTreeMap<String, u32> {
 /// version marker (the desktop launchers).
 pub fn download_verified(asset: &str, magic: &[u8], expected_crc: u32) -> Result<Vec<u8>, String> {
    let bytes = fetch_asset(asset)?;
-   verify_asset(asset, magic, expected_crc, &bytes)?;
-   Ok(bytes)
-}
-
-/// [`download_verified`] from the latest GitHub release instead of the site.
-pub fn download_released(asset: &str, magic: &[u8], expected_crc: u32) -> Result<Vec<u8>, String> {
-   let bytes = crate::fetch::get(&format!("{RELEASES}{asset}"))
-      .map_err(|err| format!("download {asset}: {err}"))?;
    verify_asset(asset, magic, expected_crc, &bytes)?;
    Ok(bytes)
 }

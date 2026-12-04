@@ -221,24 +221,25 @@ pub mod linux {
       if HELD.load(Ordering::Relaxed) == code {
          return true;
       }
-      let Some(key) = ROWS.iter().find_map(|&(first, keys)| {
+      const KEY_F12: u32 = 88;
+      let key = ROWS.iter().find_map(|&(first, keys)| {
          let at = usize::try_from(code.checked_sub(first)?).ok()?;
          keys.get(at).copied()
-      }) else {
-         return false;
-      };
+      });
       let shortcut = Shortcut {
-         key,
+         key: key.unwrap_or_default(),
          ctrl: mods & CONTROL != 0,
          shift: mods & SHIFT != 0,
          alt: mods & ALT != 0,
       };
-      let taken = if key == b'C' && shortcut.ctrl && shortcut.shift && !shortcut.alt {
+      let taken = if shortcut.opens_devtools()
+         || (code == KEY_F12 && !(shortcut.ctrl || shortcut.shift || shortcut.alt))
+      {
          // Opening spawns a browser, which must not block GPUI's thread.
          std::thread::spawn(phoenix_ui_desktop::open_devtools);
          true
       } else {
-         (shortcut.ctrl || shortcut.alt) && crate::shortcuts::take(shortcut)
+         key.is_some() && (shortcut.ctrl || shortcut.alt) && crate::shortcuts::take(shortcut)
       };
       if taken {
          HELD.store(code, Ordering::Relaxed);

@@ -591,16 +591,36 @@ struct Shortcut {
    run:       fn(),
 }
 
-/// Sunbird's shortcuts while Discord is focused: Command-Shift-C opens its
-/// `DevTools`, which Discord leaves free. Matched by physical key code so
-/// non-Latin layouts (Russian, Greek, etc.) trigger the same key.
+/// DevTools shortcuts matched by physical key code in every keyboard layout.
 const KVK_ANSI_C: u16 = 0x08;
-const SHORTCUTS: [Shortcut; 1] = [Shortcut {
-   modifiers: COMMAND_SHIFT,
-   code:      KVK_ANSI_C,
-   label:     "c",
-   run:       crate::open_devtools,
-}];
+const KVK_ANSI_I: u16 = 0x22;
+const KVK_ANSI_J: u16 = 0x26;
+const SHORTCUTS: [Shortcut; 4] = [
+   Shortcut {
+      modifiers: COMMAND | OPTION,
+      code:      KVK_ANSI_I,
+      label:     "i",
+      run:       crate::open_devtools,
+   },
+   Shortcut {
+      modifiers: COMMAND | OPTION,
+      code:      KVK_ANSI_J,
+      label:     "j",
+      run:       crate::open_devtools,
+   },
+   Shortcut {
+      modifiers: COMMAND | OPTION,
+      code:      KVK_ANSI_C,
+      label:     "c",
+      run:       crate::open_devtools,
+   },
+   Shortcut {
+      modifiers: COMMAND_SHIFT,
+      code:      KVK_ANSI_C,
+      label:     "c",
+      run:       crate::open_devtools,
+   },
+];
 
 const SHIFT: usize = 1 << 17;
 const CONTROL: usize = 1 << 18;
@@ -725,6 +745,6 @@ fn start_shortcuts() {
    if monitor.is_null() {
       log::info!("shortcuts: AppKit refused the key monitor");
    } else {
-      log::info!("shortcuts: Command-Shift-C opens DevTools");
+      log::info!("shortcuts: DevTools shortcuts active");
    }
 }

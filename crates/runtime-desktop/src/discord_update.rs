@@ -194,7 +194,7 @@ pub fn restart() {
 fn staging() -> Result<PathBuf, String> {
    std::env::var_os("LOCALAPPDATA")
       .filter(|dir| !dir.is_empty())
-      .map(|dir| PathBuf::from(dir).join("Sunbird").join("discord"))
+      .map(|dir| PathBuf::from(dir).join("Vyperia Sunbird").join("discord"))
       .ok_or_else(|| "LOCALAPPDATA is unset".to_owned())
 }
 

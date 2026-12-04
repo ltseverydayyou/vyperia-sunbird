@@ -1,6 +1,6 @@
 //! Keyboard shortcuts in Discord's main window for Desktop Phoenix.
 //!
-//! Pressing `Ctrl+Shift+C` while Discord Phoenix is focused opens the Sunbird
+//! DevTools shortcuts while Discord Phoenix is focused open the Sunbird
 //! `DevTools` / Runtime Console without a global hotkey that would steal it
 //! from browsers or editors, and plugin shortcuts (`phoenix.ui.addShortcut`)
 //! come the same way.
@@ -35,6 +35,7 @@ const VK_LCONTROL: i32 = 0xA2;
 const VK_RCONTROL: i32 = 0xA3;
 const VK_LMENU: i32 = 0xA4;
 const VK_RMENU: i32 = 0xA5;
+const VK_F12: u8 = 0x7B;
 
 static WATCHER_STARTED: AtomicBool = AtomicBool::new(false);
 
@@ -90,14 +91,14 @@ unsafe extern "system" fn key_hook(code: i32, wparam: usize, lparam: isize) -> i
    unsafe { CallNextHookEx(ptr::null_mut(), code, wparam, lparam) }
 }
 
-/// Whether a key press is Sunbird's: `Ctrl+Shift+C`, or a plugin's shortcut.
+/// Whether Sunbird takes a key press for DevTools or a plugin shortcut.
 fn take_key(wparam: usize, lparam: isize) -> bool {
    let repeat = (lparam & 0x4000_0000) != 0;
    // Virtual key codes for letters and digits are their ASCII.
    let Ok(key) = u8::try_from(wparam) else {
       return false;
    };
-   if repeat || !key.is_ascii_alphanumeric() {
+   if repeat || !(key.is_ascii_alphanumeric() || key == VK_F12) {
       return false;
    }
    // SAFETY: reads the calling thread's keyboard state.
@@ -113,7 +114,9 @@ fn take_key(wparam: usize, lparam: isize) -> bool {
       shift: down(VK_SHIFT),
       alt: down(VK_MENU),
    };
-   if key == b'C' && shortcut.ctrl && shortcut.shift && !shortcut.alt {
+   if shortcut.opens_devtools()
+      || (key == VK_F12 && !(shortcut.ctrl || shortcut.shift || shortcut.alt))
+   {
       crate::open_devtools();
       return true;
    }
@@ -183,13 +186,13 @@ fn hook_window_thread() -> bool {
       thread != 0 && !SetWindowsHookExW(WH_GETMESSAGE, key_hook, ptr::null_mut(), thread).is_null()
    };
    if hooked {
-      log::info!("devtools: Ctrl+Shift+C and plugin shortcuts hooked on Discord's window thread");
+      log::info!("devtools: shortcuts hooked on Discord's window thread");
    }
    hooked
 }
 
 /// Starts a background watcher that hooks Discord's main window thread as
-/// soon as GPUI opens the window, so `Ctrl+Shift+C` works right away.
+/// soon as GPUI opens the window, so DevTools shortcuts work right away.
 pub fn start_window_hook() {
    if WATCHER_STARTED.swap(true, Ordering::AcqRel) {
       return;
@@ -207,6 +210,6 @@ pub fn start_window_hook() {
             }
             thread::sleep(Duration::from_millis(250));
          }
-         log::warn!("devtools: Discord's window never appeared, Ctrl+Shift+C stays off");
+         log::warn!("devtools: Discord's window never appeared, shortcuts stay off");
       });
 }

@@ -636,7 +636,8 @@ unsafe extern "system" fn tray_wnd_proc(
                unsafe {
                   let menu = CreatePopupMenu();
                   if !menu.is_null() {
-                     let devtools_lbl = wide("Open DevTools\tCtrl+Shift+C");
+                     let devtools_lbl =
+                        wide(&format!("Open DevTools\t{}", crate::DEVTOOLS_SHORTCUT));
                      let reload_lbl = wide("Reload All Plugins");
                      let update_lbl = wide("Check for Updates");
                      let copy_lbl = wide("Copy DevTools URL");
@@ -870,7 +871,7 @@ const KEY_SET_VALUE: u32 = 0x0002;
 const REG_SZ: u32 = 1;
 const ERROR_FILE_NOT_FOUND: i32 = 2;
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-const RUN_VALUE: &str = "Sunbird";
+const RUN_VALUE: &str = "Vyperia Sunbird";
 const PROTOCOL_KEY: &str = r"Software\Classes\discord";
 const LINK_KEY: &str = r"Software\Classes\discord\shell\open\command";
 const KEY_NOTIFY: u32 = 0x0010;
@@ -946,7 +947,7 @@ fn launcher() -> Option<PathBuf> {
       });
    started.or_else(|| {
       let installed = PathBuf::from(std::env::var_os("LOCALAPPDATA")?)
-         .join("Sunbird")
+         .join("Vyperia Sunbird")
          .join("sunbird.exe");
       installed.is_file().then_some(installed)
    })

@@ -8,7 +8,7 @@
 //! code. Quit Discord first: a second instance hands off to the running one
 //! and exits.
 //!
-//! Without a DLL argument it installs itself to `%LOCALAPPDATA%\Sunbird` with
+//! Without a DLL argument it installs itself to `%LOCALAPPDATA%\Vyperia Sunbird` with
 //! Start Menu and Desktop shortcuts, and fetches the site's newest
 //! `phoenix.dll` there before each launch, replacing itself first when the
 //! site ships a newer launcher. Discord's own files stay untouched, so its
@@ -79,10 +79,9 @@ mod windows {
    } else {
       "sunbird-windows-x86_64.exe"
    };
-   const SITE: &str = "https://assets.sunbird.tools";
-   /// The released launchers. Google Safe Browsing flagged the whole site for
-   /// serving them unsigned, so GitHub serves them until they are signed.
-   const RELEASES: &str = "https://github.com/sunbird-tools/sunbird/releases/latest/download";
+   const SITE: &str =
+      "https://gitlab.com/ltseverydayyou/vyperia-sunbird/-/releases/permalink/latest/downloads";
+   const INSTALL_NAME: &str = "Vyperia Sunbird";
    const LOADER_ASSET: &str = if cfg!(target_arch = "aarch64") {
       "phoenix-windows-aarch64.dll"
    } else {
@@ -383,7 +382,7 @@ mod windows {
          .filter(|dir| !dir.is_empty())
          .map(PathBuf::from)
          .context("Windows didn't say where your AppData folder is (LOCALAPPDATA is unset).")?;
-      let home = local.join("Sunbird");
+      let home = local.join(INSTALL_NAME);
       let self_updated = env::var_os(SELF_UPDATED).is_some();
       // SAFETY: the launcher is single-threaded. Removed so Discord and the
       // launcher an in-app restart starts don't inherit it.
@@ -394,6 +393,10 @@ mod windows {
       }
       if args.peek().is_some_and(|arg| arg == "--uninstall") {
          uninstall(&local, &home);
+         return Ok(());
+      }
+      if args.peek().is_some_and(|arg| arg == "--update-only") {
+         let _ = install(&local, &home, self_updated, true)?;
          return Ok(());
       }
       let mut no_runtime = false;
@@ -428,7 +431,7 @@ mod windows {
       };
       let dll = if let Some(path) = &explicit {
          PathBuf::from(path)
-      } else if let Some(dll) = install(&local, &home, self_updated)? {
+      } else if let Some(dll) = install(&local, &home, self_updated, false)? {
          dll
       } else {
          return Ok(());
@@ -614,7 +617,12 @@ mod windows {
    /// the launcher and `phoenix.dll` up to the site's versions. A failed
    /// update keeps what is already there, so Sunbird still starts offline.
    /// `None` when a newer launcher took over the start.
-   fn install(local: &Path, home: &Path, self_updated: bool) -> misstep::Result<Option<PathBuf>> {
+   fn install(
+      local: &Path,
+      home: &Path,
+      self_updated: bool,
+      update_only: bool,
+   ) -> misstep::Result<Option<PathBuf>> {
       fs::create_dir_all(home)?;
       let launcher = home.join("sunbird.exe");
       // What the last self-update moved aside, once that launcher exited.
@@ -630,7 +638,7 @@ mod windows {
          let _ = crate::shortcuts::sync(local, &launcher, false);
       }
       let dll = home.join("phoenix.dll");
-      let auto = auto_update(local);
+      let auto = update_only || auto_update(local);
       // A missing DLL is always downloaded, whatever the setting says.
       if dll.is_file() && !auto {
          return Ok(Some(dll));
@@ -651,6 +659,7 @@ mod windows {
       });
       match updated {
          Ok(false) => Ok(None),
+         Err(err) if update_only => Err(err),
          Err(err) if !dll.is_file() => {
             Err(err.context(
                "Sunbird couldn't download its files, so Discord wasn't started.\n\nCheck your \
@@ -669,12 +678,7 @@ mod windows {
          return Ok(false);
       }
       let fresh = launcher.with_file_name(format!("sunbird.exe.{}.new", std::process::id()));
-      // A local test site serves its own launcher.
-      let url = if site == SITE {
-         format!("{RELEASES}/{LAUNCHER_ASSET}")
-      } else {
-         format!("{site}/plugins/{LAUNCHER_ASSET}")
-      };
+      let url = format!("{site}/plugins/{LAUNCHER_ASSET}");
       let installed = crate::http::download(&url, &fresh, Duration::from_secs(60)).and_then(|()| {
          if !is_launcher(&fs::read(&fresh)?, expected) {
             misstep::bail!("the downloaded sunbird.exe is not the one version.json lists");
@@ -836,7 +840,7 @@ mod windows {
          RegDeleteKeyValueW(
             HKEY_CURRENT_USER,
             wide(r"Software\Microsoft\Windows\CurrentVersion\Run").as_ptr(),
-            wide("Sunbird").as_ptr(),
+            wide(INSTALL_NAME).as_ptr(),
          );
       }
       match fs::remove_dir_all(home) {

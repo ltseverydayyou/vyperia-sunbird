@@ -2766,7 +2766,7 @@ fn render_catalog_tab(
             box_div,
             b.text_block(
                "Fetching catalog...",
-               "Loading official plugins from assets.sunbird.tools.",
+               "Loading the Vyperia Sunbird catalog from GitLab.",
             ),
          );
          return b.push_div(root, box_div);

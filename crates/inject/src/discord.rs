@@ -1,5 +1,5 @@
 //! Installs the Discord build that Sunbird's Updater tab downloaded and
-//! unpacked into `%LOCALAPPDATA%\Sunbird\discord\<version>`
+//! unpacked into `%LOCALAPPDATA%\Vyperia Sunbird\discord\<version>`
 //! (`crates/runtime-desktop/src/discord_update.rs`), while Discord is closed.
 //! A newer Discord is never downgraded.
 

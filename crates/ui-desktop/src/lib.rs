@@ -208,12 +208,11 @@ pub fn start_tray(config: TrayConfig) {
    Os::start_tray();
 }
 
-/// The `DevTools` shortcut as Sunbird's pages name it: Command on macOS, where
-/// Control-Shift-C would be out of place, Control elsewhere.
+/// The primary DevTools shortcut displayed in Sunbird.
 pub const DEVTOOLS_SHORTCUT: &str = if cfg!(target_os = "macos") {
-   "Cmd+Shift+C"
+   "Cmd+Option+I"
 } else {
-   "Ctrl+Shift+C"
+   "Ctrl+Shift+I"
 };
 
 /// A letter or digit pressed with Control or Alt while Discord's main window
@@ -225,6 +224,14 @@ pub struct Shortcut {
    pub ctrl:  bool,
    pub shift: bool,
    pub alt:   bool,
+}
+
+impl Shortcut {
+   /// Whether this Control+Shift chord is reserved for DevTools.
+   #[must_use]
+   pub const fn opens_devtools(self) -> bool {
+      matches!(self.key, b'C' | b'I' | b'J') && self.ctrl && self.shift && !self.alt
+   }
 }
 
 static SHORTCUT_HANDLER: OnceLock<fn(Shortcut) -> bool> = OnceLock::new();
