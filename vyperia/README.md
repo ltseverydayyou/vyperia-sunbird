@@ -4,7 +4,15 @@ Vencord plugin ports for Discord Phoenix. Each port uses Sunbird's plugin API an
 
 ## Install
 
-Quit Discord Phoenix and run the [Vyperia Sunbird Windows x64 launcher](https://gitlab.com/ltseverydayyou/vyperia-sunbird/-/releases/permalink/latest/downloads/plugins/sunbird-windows-x86_64.exe). After it starts Phoenix, open **Settings → Sunbird → Install plugins** and choose the ports you want. The launcher and the in-app catalog follow [Vyperia's GitLab releases](https://gitlab.com/ltseverydayyou/vyperia-sunbird/-/releases).
+Quit Discord Phoenix and run the [Vyperia Sunbird Windows x64 launcher](https://vyperia-sunbird-cb9185.gitlab.io/plugins/sunbird-windows-x86_64.exe). After it starts Phoenix, open **Settings → Sunbird → Install plugins** and choose the ports you want. The launcher, runtime, update manifest and complete plugin catalog are served directly by [Vyperia Sunbird Pages](https://vyperia-sunbird-cb9185.gitlab.io/).
+
+To migrate from a release-based Vyperia launcher, quit Phoenix and run the Pages launcher once. Existing plugins and settings are retained.
+
+```powershell
+$exe = Join-Path $env:TEMP 'Vyperia-Sunbird.exe'
+Invoke-WebRequest 'https://vyperia-sunbird-cb9185.gitlab.io/plugins/sunbird-windows-x86_64.exe' -OutFile $exe
+Start-Process $exe
+```
 
 To use the ports with an existing Sunbird launcher, extract the plugin pack from the release. Run `install-windows.ps1` to copy the pack, or choose **Settings → Sunbird → Install from file** for a single `dist/vyperia-*.js` or `dist/vyperia-*.wasm` bundle. Reopen Phoenix if it was running during the copy. Enable the plugins you want in **Settings → Sunbird**. If an equivalent stock plugin is already installed, turn it off before enabling the Vyperia port.
 
@@ -32,7 +40,7 @@ The imported runtime comes from [Sunbird](https://github.com/sunbird-tools/sunbi
 
 ## Windows update feed
 
-GitLab releases carry the Windows x64 launcher, runtime, catalog, and checksum manifest. Build the native plug-in directories listed in `native-ports.json` with `plugin-pack`. Stage a release from the Rust binaries and those components, then publish from the corresponding source commit.
+GitLab Pages serves the Windows x64 launcher, runtime, catalog, and checksum manifest. Release downloads link to versioned Pages assets. The publishing script checks every asset before creating a release. Build the native plug-in directories listed in `native-ports.json` with `plugin-pack`. Stage a release from the Rust binaries and those components, then publish from the corresponding source commit.
 
 ```powershell
 node vyperia/stage-release.mjs <Rust release dir> <Wasm components dir> <new output dir>

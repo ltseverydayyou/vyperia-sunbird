@@ -80,7 +80,7 @@ mod windows {
       "sunbird-windows-x86_64.exe"
    };
    const SITE: &str =
-      "https://gitlab.com/ltseverydayyou/vyperia-sunbird/-/releases/permalink/latest/downloads";
+      "https://vyperia-sunbird-cb9185.gitlab.io";
    const INSTALL_NAME: &str = "Vyperia Sunbird";
    const LOADER_ASSET: &str = if cfg!(target_arch = "aarch64") {
       "phoenix-windows-aarch64.dll"

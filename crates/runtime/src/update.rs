@@ -39,9 +39,9 @@ use crate::{
 pub const VERSION: &str = env!("PHOENIX_VERSION");
 pub const SITE: &str = "https://gitlab.com/ltseverydayyou/vyperia-sunbird/";
 pub const ASSETS: &str =
-   "https://gitlab.com/ltseverydayyou/vyperia-sunbird/-/releases/permalink/latest/downloads/";
+   "https://vyperia-sunbird-cb9185.gitlab.io/";
 pub const DISCORD_BUILDS: &str =
-   "https://gitlab.com/ltseverydayyou/vyperia-sunbird/-/raw/main/web/discord.json";
+   "https://vyperia-sunbird-cb9185.gitlab.io/discord.json";
 
 /// Where `bundle-plugins.ts` reads the version from the loader the site ships.
 #[used]
@@ -240,10 +240,29 @@ pub fn fetch_catalog() {
       *catalog = Catalog::Loading;
    }
    thread::spawn(|| {
+      let cache = crate::state().map(|state| state.home.join("vyperia-catalog.json"));
       let fetched = crate::fetch::get(&format!("{ASSETS}plugins/index.json"))
          .map_err(|err| err.to_string())
          .and_then(|body| {
-            serde_json::from_slice::<Vec<Listed>>(&body).map_err(|err| err.to_string())
+            let listed = serde_json::from_slice::<Vec<Listed>>(&body)
+               .map_err(|err| err.to_string())?;
+            if listed.is_empty() {
+               return Err("empty plugin catalog".to_owned());
+            }
+            if let Some(path) = &cache
+               && let Err(err) = atomic_file::replace(path, &body)
+            {
+               log::info!("plugin catalog cache: {err}");
+            }
+            Ok(listed)
+         })
+         .or_else(|err| {
+            log::info!("plugin catalog network: {err}");
+            cache
+               .and_then(|path| fs::read(path).ok())
+               .and_then(|body| serde_json::from_slice::<Vec<Listed>>(&body).ok())
+               .filter(|listed| !listed.is_empty())
+               .ok_or(err)
          });
       *CATALOG.lock().unwrap_or_else(PoisonError::into_inner) = match fetched {
          Ok(listed) => Catalog::Loaded(listed),
