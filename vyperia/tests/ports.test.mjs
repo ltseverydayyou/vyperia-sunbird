@@ -20,6 +20,7 @@ function harness(name, configured = {}, nativePresence, extra = {}) {
   const gateway = Object.fromEntries([
     "ready", "readySupplemental", "presenceUpdate", "presencesReplace",
     "guildMembersChunk", "guildMemberListUpdate", "sessionsReplace",
+    "guildCreate", "guildDelete", "voiceStateUpdate",
   ].map(event => [event, event]));
 
   function add(type, spec) {
@@ -33,11 +34,12 @@ function harness(name, configured = {}, nativePresence, extra = {}) {
 
   const ui = Object.fromEntries([
     "addMemberDecoration", "addMessageHeaderDecoration", "addMessageAccessory", "addMessageAction",
-    "addComposerButton", "addHeaderButton", "addServerTooltip", "disableCallIdle", "hideCount",
+    "addComposerButton", "addHeaderButton", "addAccountButton", "addProfileTab", "addServerTooltip", "disableCallIdle", "hideCount",
   ].map(type => [type, spec => add(type, spec)]));
   Object.assign(ui, {
     async showSheet(options) { calls.push(["sheet", options]); return 0; },
     async choose(options) { calls.push(["choose", options]); return extra.choice ?? 0; },
+    onEvent(event, fn, options) { return add("viewEvent", { event, fn, options }); },
     copy(value) { calls.push(["copy", value]); },
     openUrl(value) { calls.push(["url", value]); },
     toast(value) { calls.push(["toast", value]); },
@@ -73,6 +75,7 @@ function harness(name, configured = {}, nativePresence, extra = {}) {
             return nativePresence(args.user_id);
           },
         } : {}),
+        ...(extra.command && permissions.includes("discord") ? { command: extra.command } : {}),
       },
     } : {}),
     ...(permissions.includes("http") ? {
@@ -314,6 +317,80 @@ test("quick mention copies a mention without sending a message", () => {
   const menu = host.spec("addMessageAction");
   menu.onPress({ message: { author: { id: testUser } } });
   assert.deepEqual(host.calls[0], ["copy", "<@" + testUser + "> "]);
+  host.unload();
+});
+
+test("quick mention appends to the native draft without sending", async () => {
+  const calls = [];
+  const host = harness("quick-mention", {}, undefined, {
+    async command(name, args) {
+      calls.push([name, args]);
+      if (name === "get_draft") return "Existing draft";
+    },
+  });
+  await host.spec("addMessageAction").onPress({ channelId: channel, message: { author: { id: testUser } } });
+  assert.equal(calls[1][0], "set_draft");
+  assert.equal(calls[1][1].draft, "Existing draft <@" + testUser + "> ");
+  assert.equal(host.calls.length, 0);
+  host.unload();
+});
+
+test("sticker links distinguish GIF, Lottie and image formats", async () => {
+  const host = harness("copy-sticker-links");
+  const menu = host.spec("addMessageAction");
+  await menu.onPress({ message: { sticker_items: [{ id: other, format_type: 4, name: "GIF sticker" }] } });
+  assert.equal(host.calls.find(([kind]) => kind === "copy")[1],
+    "https://media.discordapp.net/stickers/" + other + ".gif?size=512&lossless=true");
+  host.unload();
+});
+
+test("unindent preserves inline code and relative indentation in a fence", async () => {
+  const host = harness("unindent");
+  const fence = String.fromCharCode(96).repeat(3);
+  const body = "Here\n" + fence + "js\n    a()\n      b()\n" + fence;
+  assert.equal(host.spec("send")(body), "Here\n" + fence + "js\na()\n  b()\n" + fence);
+  assert.equal(host.spec("send")("Inline " + fence + "  a()  " + fence), undefined);
+  assert.equal(host.spec("request").fn({
+    path: "/channels/" + channel + "/messages/" + other,
+    json: () => ({ content: body, flags: 4 }),
+  }).body.flags, 4);
+  host.unload();
+});
+
+test("connections use only public records and link to a fixed provider", async () => {
+  const host = harness("show-connections", {}, undefined, {
+    get: path => ({ ok: path.endsWith("/profile"), json: () => ({ connected_accounts: [
+      { type: "github", name: "example" }, { type: "custom", name: "name", id: "https://example.test/" },
+    ] }) }),
+  });
+  const [github, custom] = await host.spec("addProfileTab").render({ userId: testUser });
+  assert.equal(github.label, "GitHub · example");
+  github.onPress();
+  assert.equal(host.calls.at(-1)[1], "https://github.com/example");
+  assert.equal(custom.type, "text");
+  host.unload();
+});
+
+test("voice decorations are removed when the client reports a disconnect", () => {
+  const host = harness("user-voice-show");
+  const member = host.spec("addMemberDecoration");
+  host.emit("voiceStateUpdate", { user_id: testUser, channel_id: channel, guild_id: other });
+  assert.equal(member.render({ userId: testUser }).text, "In voice");
+  host.emit("voiceStateUpdate", { user_id: testUser, channel_id: null, guild_id: other });
+  assert.equal(member.render({ userId: testUser }), undefined);
+  host.unload();
+});
+
+test("valid reply loads only the referenced message in the relevant channel", async () => {
+  const host = harness("valid-reply", {}, undefined, {
+    get: path => ({ ok: path.endsWith("/messages/" + other), json: () => ({
+      id: other, author: { username: "test" }, content: "Visible original",
+    }) }),
+  });
+  const row = host.spec("addMessageAccessory");
+  assert.equal(await row.render({ channelId: channel, message: { type: 19, message_reference: { message_id: other } } }),
+    "Reply to test · Visible original");
+  assert.equal(host.calls.length, 1);
   host.unload();
 });
 

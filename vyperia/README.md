@@ -6,15 +6,15 @@ Vencord plugin ports for Discord Phoenix. Each port uses Sunbird's plugin API an
 
 Quit Discord Phoenix and run the [Vyperia Sunbird Windows x64 launcher](https://gitlab.com/ltseverydayyou/vyperia-sunbird/-/releases/permalink/latest/downloads/plugins/sunbird-windows-x86_64.exe). After it starts Phoenix, open **Settings → Sunbird → Install plugins** and choose the ports you want. The launcher and the in-app catalog follow [Vyperia's GitLab releases](https://gitlab.com/ltseverydayyou/vyperia-sunbird/-/releases).
 
-To use the ports with an existing Sunbird launcher, extract the plugin pack from the release. Run `install-windows.ps1` to copy the pack, or choose **Settings → Sunbird → Install from file** for a single `dist/vyperia-*.js` bundle. Reopen Phoenix if it was running during the copy. Enable the plugins you want in **Settings → Sunbird**. If an equivalent stock plugin is already installed, turn it off before enabling the Vyperia port.
+To use the ports with an existing Sunbird launcher, extract the plugin pack from the release. Run `install-windows.ps1` to copy the pack, or choose **Settings → Sunbird → Install from file** for a single `dist/vyperia-*.js` or `dist/vyperia-*.wasm` bundle. Reopen Phoenix if it was running during the copy. Enable the plugins you want in **Settings → Sunbird**. If an equivalent stock plugin is already installed, turn it off before enabling the Vyperia port.
 
-The [compatibility table](COMPATIBILITY.md) lists the ports, their stock replacements, and features that still need Phoenix support. The catalog also includes Vyperia's native PinDMs for Windows Phoenix `0.1.0.2383`.
+The [compatibility table](COMPATIBILITY.md) lists the ports, their stock replacements, and features that still need Phoenix support. The catalog includes native PinDMs for Windows Phoenix `0.1.0.2383` and ReviewDB in user profiles and server channel headers.
 
 ## Platform Indicators and DevTools
 
 Platform Indicators uses Vencord's icon artwork in chat headers, member and DM lists, and native profile badges. Phoenix refreshes profile badges on a fresh profile request. A console icon can appear alongside desktop and mobile when Discord reports an embedded session. A controller connected to the PC uses the same desktop session.
 
-With Phoenix focused on Windows, press **Ctrl+Shift+I**, **Ctrl+Shift+J**, **Ctrl+Shift+C**, or **F12** to open Sunbird's developer dashboard and runtime console in your browser.
+With Phoenix focused on Windows, press **Ctrl+Shift+I**, **Ctrl+Shift+J**, **Ctrl+Shift+C**, or **F12** to open real Chromium DevTools for the Sunbird dashboard. The dashboard's **Native** panel shows Phoenix patch status and installed JavaScript plugin sources. Its **Network** panel shows Phoenix's Discord API requests.
 
 ## Build and test
 
@@ -28,14 +28,14 @@ node --test vyperia/tests/ports.test.mjs
 
 Individual ports live in `vyperia/ports/`. The builder reads their permissions and upstream credits before writing standalone bundles to `vyperia/dist/`. The tests cover registration, cleanup and plugin behavior against a simulated Sunbird API. Full and DM-side profile badges have been exercised on Windows Phoenix `0.1.0.2383`. Simultaneous desktop, mobile and console sessions have automated coverage.
 
-The imported runtime comes from [Sunbird](https://github.com/sunbird-tools/sunbird). The plugin inventory follows [Vencord commit `4a96887`](https://github.com/Vendicated/Vencord/tree/4a96887e7ce14119a5f48b5cf13819fc1908ba3b/src/plugins). Current authors and links are resolved from that snapshot.
+The imported runtime comes from [Sunbird](https://github.com/sunbird-tools/sunbird). The plugin inventory follows the supplied Desktop checkout at [Vencord 1.14.9](https://github.com/Vendicated/Vencord/tree/392d76fe6fb49f95edf5493cbcb687693338c541/src/plugins). Each bundle links the original authors. The Rust ports use Sunbird's native plugin SDK.
 
 ## Windows update feed
 
-GitLab releases carry the Windows x64 launcher, runtime, catalog, and checksum manifest. Stage a release from the Rust binaries and the matching PinDMs component, then publish its assets from the corresponding source commit.
+GitLab releases carry the Windows x64 launcher, runtime, catalog, and checksum manifest. Build the native plug-in directories listed in `native-ports.json` with `plugin-pack`. Stage a release from the Rust binaries and those components, then publish from the corresponding source commit.
 
 ```powershell
-node vyperia/stage-release.mjs <Rust release dir> <PinDMs.wasm> <new output dir>
+node vyperia/stage-release.mjs <Rust release dir> <Wasm components dir> <new output dir>
 .\vyperia\publish-windows.ps1 -Version <version> -Stage <output dir>
 ```
 

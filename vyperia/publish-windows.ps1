@@ -20,6 +20,7 @@ try {
     $Manifest=Get-Content (Join-Path $Stage 'version.json') -Raw | ConvertFrom-Json
     if (!$Manifest.loader -or !$Manifest.loader_crcs.'phoenix-windows-x86_64.dll' -or !$Manifest.launcher_crcs.'sunbird-windows-x86_64.exe') { throw 'Invalid release manifest' }
     $Count=@($Manifest.plugins.PSObject.Properties).Count
+    $Count+=@($Manifest.wasm_plugins.PSObject.Properties | Where-Object Name -Like "vyperia-*").Count
     if (!$Description) { $Description="Windows x64 launcher and runtime with $Count Vencord ports and native PinDMs. See vyperia/COMPATIBILITY.md for coverage." }
     $Files=@(Get-ChildItem -LiteralPath $Stage -Recurse -File)
     if ($Files.Count -lt 5) { throw 'Incomplete release' }

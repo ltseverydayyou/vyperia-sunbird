@@ -1,5 +1,8 @@
 use std::{
-   cell::RefCell,
+   cell::{
+      Cell,
+      RefCell,
+   },
    collections::HashMap,
    ops::Range,
 };
@@ -40,6 +43,8 @@ use sunbird::plugin::{
       TextStyle,
       add_profile_tab,
       choose,
+      mount,
+      open_page,
       toast,
    },
 };
@@ -51,6 +56,7 @@ const PAGE_SIZE: u32 = 50;
 const MAX_LENGTH: usize = 500;
 const ERROR_COLOR: u32 = 0xF23F42;
 const TAB_TAG: u32 = 0x1000;
+const SERVER_BUTTON_TAG: u32 = 0x1001;
 
 #[derive(sunbird_sdk::FromJson, Clone, Debug)]
 struct Sender {
@@ -143,6 +149,7 @@ struct BlocksReply {
 #[derive(sunbird_sdk::ToJson)]
 struct CommentBody {
    token:   String,
+   userid:  String,
    comment: String,
 }
 
@@ -214,6 +221,8 @@ thread_local! {
    static PROFILES: RefCell<HashMap<u64, Known>> = RefCell::new(HashMap::new());
    static TAGS: RefCell<HashMap<u32, Action>> = RefCell::new(HashMap::new());
    static TAB: RefCell<Option<sunbird::plugin::ui::ProfileTab>> = const { RefCell::new(None) };
+   static SERVER_BUTTON: RefCell<Option<(Mounted, Node)>> = const { RefCell::new(None) };
+   static SERVER_PAGE: Cell<Option<(u64, u32)>> = const { Cell::new(None) };
    static DRAFTS: RefCell<HashMap<u64, String>> = RefCell::new(HashMap::new());
    static NEXT_TAG: RefCell<u32> = const { RefCell::new(0x2000) };
    static LOGINS: RefCell<u64> = const { RefCell::new(0) };
@@ -608,13 +617,22 @@ fn ensure_ui(user: u64) -> Result<(), String> {
    if !need {
       return Ok(());
    }
-   let root = column(Space::Md, Align::Stretch);
+   let page = SERVER_PAGE.get().filter(|(guild, _)| *guild == user);
+   let root = if let Some((_, tag)) = page {
+      Node::create(tag, &Component::Column(stack(Space::Md, Align::Stretch)))
+         .map_err(|err| err.name().to_owned())?
+   } else {
+      column(Space::Md, Align::Stretch)
+   };
    let loading = text_node("Loading…", TextStyle::Muted, next_tag())?;
    root.insert(&loading, None);
-   let mounted = TAB
-      .with_borrow(|tab| tab.as_ref().map(|tab| tab.show(user, &root)))
-      .ok_or("no tab")?
-      .map_err(|err| err.name().to_owned())?;
+   let mounted = if page.is_some() {
+      open_page("Server reviews", &root)
+   } else {
+      TAB.with_borrow(|tab| tab.as_ref().map(|tab| tab.show(user, &root)))
+         .ok_or("no tab")?
+   }
+   .map_err(|err| err.name().to_owned())?;
    PROFILES.with_borrow_mut(|profiles| {
       let known = profiles.entry(user).or_default();
       known.ui = Some(ProfileUi {
@@ -976,6 +994,7 @@ async fn submit_async(user: u64, comment: &str) {
    }
    let body = CommentBody {
       token:   token(),
+      userid:  user.to_string(),
       comment: text.to_owned(),
    }
    .to_json();
@@ -1303,12 +1322,56 @@ async fn check_inbox() {
    }
 }
 
+fn close_server() {
+   let Some((guild, _)) = SERVER_PAGE.take() else {
+      return;
+   };
+   let removed = PROFILES.with_borrow_mut(|profiles| profiles.remove(&guild));
+   if let Some(known) = removed {
+      revoke(&known.tags);
+   }
+   DRAFTS.with_borrow_mut(|drafts| {
+      drafts.remove(&guild);
+   });
+}
+
+async fn selected_guild(place: Place) -> Option<u64> {
+   if place.guild.is_some() {
+      return place.guild;
+   }
+   let channel = place.channel?;
+   let reply = discord_get(format!("/channels/{channel}")).await.ok()?;
+   let data = sunbird::plugin::json::Value::parse(&reply.body)?;
+   data.get("guild_id")?.text()?.parse().ok()
+}
+
+async fn show_server(place: Place) {
+   let Some(guild) = selected_guild(place).await else {
+      toast("Open a server channel to view its reviews");
+      return;
+   };
+   if SERVER_PAGE.get().is_none_or(|(shown, _)| shown != guild) {
+      close_server();
+      SERVER_PAGE.set(Some((guild, next_tag())));
+      PROFILES.with_borrow_mut(|profiles| {
+         profiles.entry(guild).or_default().name = Some("Server".to_owned());
+      });
+   }
+   if let Err(err) = ensure_ui(guild) {
+      write(Level::Warn, &format!("show server reviews: {err}"));
+      close_server();
+      toast("Could not open server reviews");
+      return;
+   }
+   refresh(guild).await;
+}
+
 struct ReviewDb;
 
 #[sunbird_sdk::plugin(
    grants: [discord_write, http],
-   description: "Adds a ReviewDB tab to user profiles",
-   version: "0.2.5",
+   description: "Adds ReviewDB to user profiles and server channel headers",
+   version: "0.2.6",
    author: "mantikafasi",
 )]
 impl Plugin for ReviewDb {
@@ -1372,6 +1435,11 @@ impl Plugin for ReviewDb {
          Ok(tab) => TAB.set(Some(tab)),
          Err(err) => write(Level::Warn, &format!("tab: {}", err.name())),
       }
+      if let Ok(button) = button_node("Server reviews", ButtonStyle::Ghost, false, SERVER_BUTTON_TAG)
+         && let Ok(mounted) = mount(sunbird_sdk::Slot::HeaderActions.name(), &button)
+      {
+         SERVER_BUTTON.set(Some((mounted, button)));
+      }
       // The tab works before Discord signs in.
       if me().await.is_ok() {
          check_inbox().await;
@@ -1402,8 +1470,10 @@ impl Plugin for ReviewDb {
       }
    }
 
-   async fn ui_event(tag: u32, event: Event, _place: Place) {
+   async fn ui_event(tag: u32, event: Event, place: Place) {
       match event {
+         Event::Press if tag == SERVER_BUTTON_TAG => show_server(place).await,
+         Event::Dismissed if SERVER_PAGE.get().is_some_and(|(_, page)| page == tag) => close_server(),
          Event::Opened(user) => {
             if let Err(err) = ensure_ui(user) {
                write(Level::Warn, &format!("show tab: {err}"));

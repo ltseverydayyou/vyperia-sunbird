@@ -1,0 +1,20 @@
+{
+  "always-expand-roles": { "upstream": "alwaysExpandRoles", "component": "always-expand-roles", "detail": "Expands the native role list in desktop profile cards." },
+  "blur-nsfw": { "upstream": "blurNsfw", "component": "blur-nsfw", "detail": "Blurs media in age-restricted channels using native spoiler rendering." },
+  "call-timer": { "upstream": "callTimer", "component": "call-timer", "detail": "Shows elapsed call time in the native desktop voice panel." },
+  "dearrow": { "upstream": "dearrow", "component": "dearrow", "detail": "Uses DeArrow titles and thumbnails for YouTube embeds." },
+  "message-logger": { "upstream": "messageLogger", "component": "message-logger", "detail": "Keeps local message and edit history for messages Phoenix received." },
+  "more-quick-reactions": { "upstream": "moreQuickReactions", "component": "more-quick-reactions", "detail": "Expands native desktop quick reactions." },
+  "no-blocked-messages": { "upstream": "noBlockedMessages", "component": "no-blocked-messages", "detail": "Hides messages from blocked users and optionally ignored users." },
+  "permissions-viewer": { "upstream": "permissionsViewer", "component": "permissions-viewer", "detail": "Shows channel and server permissions from native role and member data." },
+  "pin-dms": { "upstream": "pinDms", "component": "pin-dms", "detail": "Native DM category relocation and persistent shortcuts for Windows Phoenix 0.1.0.2383." },
+  "read-all-notifications-button": { "upstream": "readAllNotificationsButton", "component": "read-all", "detail": "Adds a native server rail action for clearing unread servers." },
+  "relationship-notifier": { "upstream": "relationshipNotifier", "component": "relationship-notifier", "detail": "Notifies on lost friendships, requests, servers and group DMs." },
+  "review-db": { "upstream": "reviewDB", "component": "reviewdb", "detail": "Native profile and server reviews, including pagination, account sign-in, voting and moderation actions." },
+  "server-list-indicators": { "upstream": "serverListIndicators", "component": "server-list-indicators", "detail": "Shows online friends and server counts in the native desktop rail." },
+  "spotify-crack": { "upstream": "spotifyCrack", "component": "spotify-tweaks", "detail": "Keeps Spotify playing in voice and preserves Spotify activity while idle, where supported." },
+  "translate": { "upstream": "translate", "component": "translate", "detail": "Native message menu translation and optional channel translation with Google or Kagi." },
+  "typing-indicator": { "upstream": "typingIndicator", "component": "typing-indicator", "detail": "Shows typing activity on native channel rows in Windows Phoenix." },
+  "unsuppress-embeds": { "upstream": "unsuppressEmbeds", "component": "unsuppress-embeds", "detail": "Provides the native Unsuppress Embeds message action." },
+  "valid-user": { "upstream": "validUser", "component": "valid-user", "detail": "Resolves unknown user mentions through Discord's profile data." }
+}

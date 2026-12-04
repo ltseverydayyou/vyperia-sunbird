@@ -1,10 +1,27 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
+import { commit, folder, load, source, upstream } from "./source.mjs";
+import { gap } from "./port-coverage.mjs";
 
-const root = new URL("./", import.meta.url);
-const read = file => JSON.parse(readFileSync(new URL(file, root), "utf8"));
-const plugins = read("upstream-plugins.json");
-const ports = new Map(Object.entries(read("ports.json")).map(([name, value]) => [value.upstream, { name, replaces: value.replaces }]));
+const js = Object.entries(load("ports.json"));
+const native = Object.entries(load("native-ports.json"));
+const ports = new Map([...js, ...native].map(([name, value]) => [value.upstream, { name, ...value }]));
 const notes = {
+  clientTheme: "Applies the selected color to Phoenix's native theme palette.",
+  copyStickerLinks: "Copies or opens PNG, GIF or Lottie links from the native message menu.",
+  forceOwnerCrown: "Shows a crown in message headers using the server owner in Phoenix's cache.",
+  friendsSince: "Shows the friendship date in the native profile actions.",
+  imageLink: "Shows the original URL under image-only messages and offers to copy it.",
+  messageClickActions: "Double-click your own messages to edit and other messages to reply. Holding Backspace to delete needs a native click hook.",
+  mutualGroupDMs: "Lists mutual group DMs from the viewer's own channels and opens them through Phoenix.",
+  previewMessage: "Previews the native composer draft or command text privately. Attachments and native Markdown preview need additional renderer support.",
+  roleColorEverywhere: "Colors message text from the highest cached member role. Other role-color surfaces need their own Phoenix hooks.",
+  showConnections: "Lists public connected accounts in a profile action with supported provider links.",
+  sortFriendRequests: "Opens a dated and sorted pending-request list from the account bar.",
+  unindent: "Trims common indentation from code fences when sending or editing.",
+  userMessagesPronouns: "Shows cached Discord pronouns in message headers and loads them from a message action.",
+  userVoiceShow: "Shows observed voice state in message headers, member rows and profile actions.",
+  validReply: "Fetches a missing referenced message and adds a local reply preview.",
+  whoReacted: "Shows reaction users, including super reactions, in the message menu.",
   anonymiseFileNames: "Random, consistent or timestamp names for cloud attachments, with a channel toggle and preserved extensions.",
   clearURLs: "Cleans common tracking parameters on send and edit. The current rules are narrower than the ClearURLs database.",
   copyEmojiMarkdown: "Copy a custom emoji from the message menu.",
@@ -21,7 +38,7 @@ const notes = {
   noProfileThemes: "Uses the default profile palette for other users and retains the signed-in user's theme.",
   noReplyMention: "Reply ping rules for users and roles in Phoenix's cache, with a composer toggle for the next reply.",
   platformIndicators: "Original Vencord icons in DM rows, member lists, and message headers. Native badges in profiles and DM-side cards on Windows Phoenix 0.1.0.2383. Phoenix refreshes those badges when it fetches the profile.",
-  quickMention: "Copies a mention from the message menu for pasting into the composer.",
+  quickMention: "Inserts a mention into the native draft on Windows and copies it on clients without the draft command.",
   replyTimestamp: "Shows the time under a reply when the referenced message is already loaded.",
   reverseImageSearch: "Pick an image and a search provider from the message menu.",
   sendTimestamps: "Native composer button copies a timestamp for now. Use /timestamp for a custom date or time, or inline backtick time syntax.",
@@ -35,63 +52,30 @@ const notes = {
   viewRaw: "Message JSON and text through a message action.",
   voiceDownload: "Opens a voice attachment from the message menu.",
 };
-const bundled = {
-  alwaysExpandRoles: "always-expand-roles",
-  anonymiseFileNames: "anonymise-file-names",
-  blurNsfw: "blur-nsfw",
-  callTimer: "call-timer",
-  dearrow: "dearrow",
-  fakeNitro: "fakenitro",
-  moreQuickReactions: "more-quick-reactions",
-  messageLogger: "message-logger",
-  noBlockedMessages: "no-blocked-messages",
-  noProfileThemes: "no-profile-themes",
-  noReplyMention: "no-reply-mention",
-  permissionsViewer: "permissions-viewer",
-  readAllNotificationsButton: "read-all",
-  relationshipNotifier: "relationship-notifier",
-  reviewDB: "reviewdb",
-  serverListIndicators: "server-list-indicators",
-  showTimeoutDuration: "show-timeout-duration",
-  spotifyCrack: "spotify-tweaks",
-  translate: "translate",
-  typingIndicator: "typing-indicator",
-  unsuppressEmbeds: "unsuppress-embeds",
-  validUser: "valid-user",
-  viewIcons: "view-icons",
-};
 
-function row(plugin) {
-  const source = `https://github.com/Vendicated/Vencord/blob/4a96887e7ce14119a5f48b5cf13819fc1908ba3b/${plugin.source}`;
-  const name = `[${plugin.name}](${source})`;
+if (ports.size !== js.length + native.length || js.some(([, port]) => !notes[port.upstream])) {
+  throw new Error("Missing port coverage notes or duplicate Vencord IDs");
+}
+
+const rows = [...upstream.values()].map(plugin => {
+  const name = plugin.localOnly ? plugin.name : "[" + plugin.name + "](" + source(plugin) + ")";
   const port = ports.get(plugin.id);
-  if (port) {
-    const stock = port.replaces ? ` Replaces \`${port.replaces}\` in the Vyperia catalog.` : "";
-    return [name, `\`vyperia-${port.name}\``, notes[plugin.id] + stock];
-  }
-  if (plugin.id === "pinDms") return [name, "Native PinDMs", "Vyperia's native DM category relocation and persistent shortcuts for Windows Phoenix 0.1.0.2383."];
-  if (plugin.id === "consoleShortcuts") return [name, "Native runtime", "Ctrl+Shift+I, Ctrl+Shift+J, Ctrl+Shift+C and F12 open Sunbird DevTools on Windows."];
-  if (Object.hasOwn(bundled, plugin.id)) return [name, "Sunbird equivalent", `\`${bundled[plugin.id]}\` in Sunbird 0.6.7. Feature coverage can differ.`];
-  if (/\.(?:web|browser|dev)$/.test(plugin.id)) return [name, "Web or developer target", "Targets browser or Vencord tooling."];
-  if (plugin.usesNative) return [name, "Needs a Phoenix port", "Uses desktop-client APIs or a native Vencord module."];
-  if (plugin.usesPatches || plugin.usesWebpack || plugin.usesReact) return [name, "Needs a Phoenix port", "Uses web-client modules, components or patches."];
-  return [name, "Needs a Phoenix port", "Plugin integration still needs implementation."];
-}
-
-if (ports.size !== Object.keys(notes).length || [...ports.keys()].some(id => !notes[id])) {
-  throw new Error("Every port needs a compatibility note");
-}
-const rows = plugins.map(row);
-const equivalents = Object.keys(bundled).filter(id => !ports.has(id)).length;
-const output = [
+  if (!port) return [name, ...gap(plugin)];
+  const detail = port.detail ?? notes[plugin.id];
+  return [name, "`vyperia-" + port.name + "`", detail];
+});
+const count = [...upstream.values()].filter(plugin => !plugin.localOnly).length;
+const lines = [
   "# Vencord compatibility",
   "",
-  `The pinned Vencord tree contains ${plugins.length} user plugin entries. This fork includes ${ports.size} ports. The table also identifies ${equivalents} other features with a stock Sunbird equivalent.`,
+  "This audit uses Vencord 1.14.9 from the supplied Desktop checkout at `" + commit + "`.",
+  "",
+  count + " tracked upstream plugins were inventoried. " + js.length + " JavaScript ports and "
+    + native.length + " native WebAssembly ports are included. The table records the available surfaces and remaining Phoenix work.",
   "",
   "| Upstream plugin | Phoenix availability | Details |",
   "| --- | --- | --- |",
-  ...rows.map(values => `| ${values.join(" | ")} |`),
+  ...rows.map(values => "| " + values.join(" | ") + " |"),
   "",
-].join("\n");
-
-writeFileSync(new URL("COMPATIBILITY.md", root), output);
+];
+writeFileSync(new URL("COMPATIBILITY.md", folder), lines.join("\n"));
