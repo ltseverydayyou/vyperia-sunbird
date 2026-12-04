@@ -90,3 +90,14 @@
 !web/plugins/platform-indicators/
 !web/plugins/platform-indicators/*.svg
 !web/plugins/platform-indicators/*.png
+
+!/vyperia/
+!/vyperia/.gitignore
+!/vyperia/*.md
+!/vyperia/*.json
+!/vyperia/*.mjs
+!/vyperia/*.ps1
+!/vyperia/ports/
+!/vyperia/ports/*.ts
+!/vyperia/tests/
+!/vyperia/tests/*.test.mjs

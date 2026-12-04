@@ -1,0 +1,30 @@
+{
+  "platform-indicators": {
+    "upstream": "platformIndicators",
+    "permissions": ["gateway", "discord"]
+  },
+  "clear-urls": {
+    "upstream": "clearURLs",
+    "permissions": ["messages", "discord"]
+  },
+  "copy-emoji-markdown": { "upstream": "copyEmojiMarkdown" },
+  "copy-file-contents": { "upstream": "copyFileContents", "permissions": ["http"] },
+  "copy-user-urls": { "upstream": "copyUserURLs" },
+  "custom-commands": { "upstream": "customCommands" },
+  "disable-call-idle": { "upstream": "disableCallIdle" },
+  "image-filename": { "upstream": "imageFilename" },
+  "member-count": { "upstream": "memberCount", "permissions": ["discord-read"] },
+  "message-latency": { "upstream": "messageLatency" },
+  "message-link-embeds": { "upstream": "messageLinkEmbeds", "permissions": ["discord-read"] },
+  "no-pending-count": { "upstream": "noPendingCount" },
+  "reply-timestamp": { "upstream": "replyTimestamp" },
+  "reverse-image-search": { "upstream": "reverseImageSearch", "permissions": ["http"] },
+  "send-timestamps": { "upstream": "sendTimestamps", "permissions": ["messages"] },
+  "server-info": { "upstream": "serverInfo", "permissions": ["discord-read"] },
+  "show-me-your-name": { "upstream": "showMeYourName" },
+  "silent-message-toggle": { "upstream": "silentMessageToggle", "permissions": ["discord"] },
+  "silent-typing": { "upstream": "silentTyping", "permissions": ["discord"] },
+  "text-replace": { "upstream": "textReplace", "permissions": ["messages", "discord"] },
+  "view-raw": { "upstream": "viewRaw" },
+  "voice-download": { "upstream": "voiceDownload" }
+}
