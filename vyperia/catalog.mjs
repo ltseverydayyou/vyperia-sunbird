@@ -16,7 +16,7 @@ const notes = {
   messageLatency: "Timing from valid message nonces in a message-header accessory.",
   messageLinkEmbeds: "Open a linked-message preview from the message menu on demand.",
   noPendingCount: "Covers friend requests and message requests.",
-  platformIndicators: "Device icons in DM rows, member lists and message headers. Experimental profile badges use the same device/status data and GitLab-hosted icons; profile rendering still needs live verification.",
+  platformIndicators: "Device icons in DM rows, member lists and message headers. Native device badges in full profiles and DM-side profile cards on Windows Phoenix 0.1.0.2383. Profile badges refresh on a new profile fetch.",
   replyTimestamp: "Shows the time under a reply when the referenced message is already loaded.",
   reverseImageSearch: "Pick an image and a search provider from the message menu.",
   sendTimestamps: "Native composer button copies a timestamp for now. Use /timestamp for a custom date or time, or inline backtick time syntax.",

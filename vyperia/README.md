@@ -31,6 +31,6 @@ Stage the Windows release from a successful Rust build and the matching PinDMs W
 
     node vyperia/stage-release.mjs <Rust release dir> <PinDMs.wasm> <new output dir>
 
-Platform Indicators 0.1.2 adds experimental native profile badges. It requests HTTP permission to fetch fixed PNG artwork hosted in this GitLab project. Live profile placement is not yet verified; badges can be cached by Phoenix until the next profile fetch.
+Platform Indicators 0.1.2 adds native profile badges. It requests HTTP permission to fetch fixed PNG artwork hosted in this GitLab project. On Windows Phoenix 0.1.0.2383, both the full profile and DM-side profile card rendered a mobile indicator alongside existing badges. Badges can be cached by Phoenix until the next profile fetch.
 
 The desktop shortcuts open Sunbird's developer dashboard, not Chromium/Electron DevTools.
