@@ -17,17 +17,18 @@ type Extra = {
   ops?: { items?: { member?: Member }[]; item?: { member?: Member } }[];
 };
 
-const platforms: { id: Client; label: string; path: string }[] = [
-  { id: "desktop", label: "Desktop", path: "M3 4h18v13h-8v2h4v2H7v-2h4v-2H3zm2 2v9h14V6z" },
-  { id: "mobile", label: "Mobile", path: "M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm0 2v12h8V5zm3 13v2h2v-2z" },
-  { id: "web", label: "Web", path: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm5 9c-.1-2.1-.7-4-1.6-5.3A8 8 0 0 1 20 11zm-5-7c1 0 2.7 2.6 3 7H9c.3-4.4 2-7 3-7zm-3.4 1.7A12 12 0 0 0 7 11H4a8 8 0 0 1 4.6-5.3zM4 13h3c.1 2.1.7 4 1.6 5.3A8 8 0 0 1 4 13zm8 7c-1 0-2.7-2.6-3-7h6c-.3 4.4-2 7-3 7zm3.4-1.7A12 12 0 0 0 17 13h3a8 8 0 0 1-4.6 5.3z" },
-  { id: "embedded", label: "Console", path: "M6 6h12a3 3 0 0 1 3 2.6l1 7a2.8 2.8 0 0 1-4.8 2.3L15.4 16H8.6l-1.8 1.9A2.8 2.8 0 0 1 2 15.6l1-7A3 3 0 0 1 6 6zm1 3v2H5v2h2v2h2v-2h2v-2H9V9zm8 3a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm3-2a1 1 0 1 0 0 2 1 1 0 0 0 0-2z" },
-  { id: "vr", label: "VR", path: "M5 5h14a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-2.2l-3.7-3h-2.2l-3.7 3H5a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3zm2.5 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm9 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z" },
+const platforms: { id: Client; label: string; path: string; viewBox: string }[] = [
+  { id: "desktop", label: "Desktop", viewBox: "0 0 24 24", path: "M4 2.5c-1.103 0-2 .897-2 2v11c0 1.104.897 2 2 2h7v2H7v2h10v-2h-4v-2h7c1.103 0 2-.896 2-2v-11c0-1.103-.897-2-2-2H4Zm16 2v9H4v-9h16Z" },
+  { id: "mobile", label: "Mobile", viewBox: "-250 0 1500 1500", path: "M 187 0 L 813 0 C 916.277 0 1000 83.723 1000 187 L 1000 1313 C 1000 1416.277 916.277 1500 813 1500 L 187 1500 C 83.723 1500 0 1416.277 0 1313 L 0 187 C 0 83.723 83.723 0 187 0 Z M 125 1000 L 875 1000 L 875 250 L 125 250 Z M 500 1125 C 430.964 1125 375 1180.964 375 1250 C 375 1319.036 430.964 1375 500 1375 C 569.036 1375 625 1319.036 625 1250 C 625 1180.964 569.036 1125 500 1125 Z" },
+  { id: "web", label: "Web", viewBox: "0 0 24 24", path: "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2Zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93Zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39Z" },
+  { id: "embedded", label: "Console", viewBox: "0 0 24 24", path: "M3.06 20.4q-1.53 0-2.37-1.065T.06 16.74l1.26-9q.27-1.8 1.605-2.97T6.06 3.6h11.88q1.8 0 3.135 1.17t1.605 2.97l1.26 9q.21 1.53-.63 2.595T20.94 20.4q-.63 0-1.17-.225T18.78 19.5l-2.7-2.7H7.92l-2.7 2.7q-.45.45-.99.675t-1.17.225Zm14.94-7.2q.51 0 .855-.345T19.2 12q0-.51-.345-.855T18 10.8q-.51 0-.855.345T16.8 12q0 .51.345 .855T18 13.2Zm-2.4-3.6q.51 0 .855-.345T16.8 8.4q0-.51-.345-.855T15.6 7.2q-.51 0-.855.345T14.4 8.4q0 .51.345 .855T15.6 9.6ZM6.9 13.2h1.8v-2.1h2.1v-1.8h-2.1v-2.1h-1.8v2.1h-2.1v1.8h2.1v2.1Z" },
+  { id: "vr", label: "VR", viewBox: "0 0 24 24", path: "M8.46 8.64a1 1 0 0 1 1 1c0 .44-.3.8-.72.92l-.11.07c-.08.06-.2.19-.2.41a.99.99 0 0 1-.98.86h-.06a1 1 0 0 1-.94-1.05l.02-.32c.05-1.06.92-1.9 1.99-1.9ZM15.55 5a5.5 5.5 0 0 1 5.15 3.67h.3a2 2 0 0 1 2 2v3.18a2 2 0 0 1-2 1.99h-.2A4.54 4.54 0 0 1 16.55 19a4.45 4.45 0 0 1-3.6-1.83 1.2 1.2 0 0 0-1.9 0 4.44 4.44 0 0 1-3.9 1.82 4.54 4.54 0 0 1-3.94-3.15H3a2 2 0 0 1-2-2v-3.18c0-1.1.9-1.99 2-1.99h.3A5.5 5.5 0 0 1 8.46 5h7.09Zm-7.1 2C6.6 7 5.06 8.5 4.97 10.41l-.02.66v3.18c0 1.43 1.05 2.66 2.34 2.74.85.06 1.63-.32 2.14-1.01a3.2 3.2 0 0 1 2.57-1.3c1 0 1.97.48 2.57 1.3.5.69 1.3 1.08 2.14 1.01 1.3-.08 2.34-1.31 2.34-2.74l-.02-3.84a3.54 3.54 0 0 0-3.49-3.43H8.45Z" },
 ];
 const colors = { online: 0xff23a55a, idle: 0xfff0b232, dnd: 0xfff23f43 };
 const labels = { online: "Online", idle: "Idle", dnd: "Do Not Disturb" };
 const cache = new Map<string, Clients>();
 const fromStore = new Set<string>();
+const gatewayOffline = new Set<string>();
 const rendered = new Set<string>();
 const bots = new Set<string>();
 const signals = new Set<string>();
@@ -49,6 +50,7 @@ const opts = phoenix.settings.define({
   memberList: { title: "Member and DM lists", type: "switch", default: true, onChange: () => member?.update?.() },
   messageHeaders: { title: "Message headers", type: "switch", default: true, onChange: () => header?.update?.() },
   messageMenu: { title: "Device details in message menu", type: "switch", default: true },
+  profileBadges: { title: "Profile device badges", type: "switch", default: true },
   showSelf: { title: "Show my devices", type: "switch", default: true, onChange: () => refresh() },
   ignoreBots: { title: "Ignore bots", type: "switch", default: true, onChange: () => refresh() },
   details: {
@@ -94,8 +96,12 @@ function remember(set: Set<string>, id: string, limit: number) {
 
 function setPresence(id: string, next: Clients, nativeSource = false) {
   const prev = cache.get(id);
-  if (nativeSource && prev && !fromStore.has(id)) return;
-  if (!nativeSource) fromStore.delete(id);
+  if (nativeSource && (gatewayOffline.has(id) || (prev && !fromStore.has(id)))) return;
+  if (!nativeSource) {
+    fromStore.delete(id);
+    if (Object.keys(next).length) gatewayOffline.delete(id);
+    else remember(gatewayOffline, id, 16000);
+  }
   if (platforms.every(({ id: key }) => prev?.[key] === next[key])) return;
 
   if (Object.keys(next).length) {
@@ -125,7 +131,13 @@ function readPresence(raw?: Presence, fallback?: string) {
     setPresence(id, {});
     return;
   }
-  if (!raw.client_status || typeof raw.client_status !== "object") return;
+  if (!raw.client_status || typeof raw.client_status !== "object") {
+    if (statusOf(raw.status) && gatewayOffline.delete(id)) {
+      sampled.delete(id);
+      sample(id);
+    }
+    return;
+  }
   const next: Clients = {};
   for (const { id: key } of platforms) {
     const status = raw.client_status[key];
@@ -266,6 +278,7 @@ bind("ready", (payload: { user?: { id?: string } }) => {
   generation++;
   cache.clear();
   fromStore.clear();
+  gatewayOffline.clear();
   bots.clear();
   queued.clear();
   sampled.clear();
@@ -292,12 +305,12 @@ function render(userId: string): Phoenix.Rendered {
   if (!clients) return;
   const icons: Phoenix.RenderedIcon[] = [];
   const names: string[] = [];
-  for (const { id, label, path } of platforms) {
+  for (const { id, label, path, viewBox } of platforms) {
     const status = clients[id];
     if (!status) continue;
     names.push(label);
     icons.push({
-      svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill-rule="evenodd" d="${path}"/></svg>`,
+      svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}"><path fill-rule="evenodd" d="${path}"/></svg>`,
       color: colors[status],
     });
   }
@@ -336,10 +349,49 @@ const menu = phoenix.ui.addMessageAction({
   },
 });
 
+const badgeArt = "https://gitlab.com/ltseverydayyou/vyperia-sunbird/-/raw/5b0bf5b/web/plugins/platform-indicators/";
+const profile = native && phoenix.discord.onResponse?.({ method: "GET", pathPrefix: "/users/", pathSuffix: "/profile" }, async res => {
+  if (stopped || !opts.profileBadges || res.status !== 200) return;
+  const id = /^\/users\/(\d{17,20})\/profile(?:\?|$)/.exec(res.path)?.[1];
+  if (!id) return;
+  const data = res.json<{ user?: { id?: string; bot?: boolean }; badges?: Record<string, unknown>[] }>();
+  if (!data || typeof data !== "object" || (data.user?.id && data.user.id !== id)) return;
+  if (data.user?.bot) remember(bots, id, 4000);
+  if ((!opts.showSelf && id === self) || (opts.ignoreBots && bots.has(id))) return;
+  if (!gatewayOffline.has(id) && (!cache.has(id) || fromStore.has(id))) {
+    const account = generation;
+    try {
+      const current = await Promise.race([
+        phoenix.discord.command<CachedPresence>("get_presence", { user_id: id }),
+        phoenix.sleep(750).then(() => undefined),
+      ]);
+      if (!stopped && account === generation && current) readNative(id, current);
+    } catch {}
+  }
+  if (stopped) return;
+  const clients = shown(id);
+  if (!clients) return;
+  if (data.badges !== undefined && !Array.isArray(data.badges)) return;
+  const badges = platforms.flatMap(({ id: key, label }, i) => {
+    const status = clients[key];
+    if (!status) return [];
+    const url = badgeArt + key + "-" + status + ".png";
+    const encoded = Array.from(url, ch => ch.charCodeAt(0).toString(16).padStart(2, "0")).join("");
+    return [{
+      id: String(980000000 + i),
+      description: label + " · " + labels[status] + " (Platform Indicators)",
+      icon: "phx_u_" + encoded,
+      simple_icon_url: url,
+    }];
+  });
+  const existing = (data.badges ?? []).filter(badge => !platforms.some((_, i) => badge.id === String(980000000 + i)) || !String(badge.description ?? "").endsWith("(Platform Indicators)"));
+  return { body: { ...data, badges: [...badges, ...existing] } };
+});
 phoenix.onUnload(() => {
   stopped = true;
   queued.clear();
   member?.();
   header?.();
   menu();
+  if (profile) profile();
 });

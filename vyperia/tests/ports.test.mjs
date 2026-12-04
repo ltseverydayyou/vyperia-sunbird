@@ -54,6 +54,7 @@ function harness(name, configured = {}, nativePresence) {
     ...(permissions.includes("discord") || permissions.includes("discord-read") ? {
       discord: {
         onRequest: (filter, fn) => add("request", { filter, fn }),
+        onResponse: (filter, fn) => add("response", { filter, fn }),
         async get(path) { calls.push(["get", path]); return { ok: false }; },
         ...(nativePresence && permissions.includes("discord") ? {
           async me() { return null; },
@@ -165,6 +166,28 @@ test("platform icons can use Phoenix's local presence store", async () => {
   host.unload();
 });
 
+test("profile badges preserve existing badges and display simultaneous device statuses", async () => {
+  const host = harness("platform-indicators", {}, id =>
+    id === testUser ? { status: "online", platforms: [["desktop", "online"], ["embedded", "idle"]] } : null,
+  );
+  const response = host.spec("response").fn;
+  const existing = { id: "official", description: "Existing badge", icon: "abc" };
+  const ctx = { status: 200, path: `/users/${testUser}/profile?with_mutual_guilds=true`,
+    json: () => ({ user: { id: testUser }, badges: [existing], extra: "preserved" }) };
+  const result = await response(ctx);
+  assert.equal(result.body.badges.length, 3);
+  assert.match(result.body.badges[0].simple_icon_url, /desktop-online\.png$/);
+  assert.match(result.body.badges[1].simple_icon_url, /embedded-idle\.png$/);
+  assert.equal(result.body.badges[2], existing);
+  assert.equal(result.body.extra, "preserved");
+  assert.match(result.body.badges[0].icon, /^phx_u_[a-f0-9]+$/);
+  assert.equal(await response({ ...ctx, status: 403 }), undefined);
+  assert.equal(await response({ ...ctx, path: `/users/${other}/profile` }), undefined);
+  host.emit("presenceUpdate", { user: { id: testUser }, status: "offline" });
+  assert.equal(await response(ctx), undefined);
+  host.unload();
+  assert.ok(host.registrations.every(record => !record.active));
+});
 test("clear URLs preserves signed links, query order and inline code", () => {
   const host = harness("clear-urls");
   const send = host.spec("send");
