@@ -179,6 +179,17 @@
   footer small { color: var(--faint); font-size: 11px; padding-top: 4px; white-space: nowrap; }
   kbd { font: 10px/1 var(--mono); padding: 2px 4px; border-radius: 3px; background: var(--raised); box-shadow: inset 0 -1px 0 var(--line-strong); }
 
+  #native { flex: 1; display: grid; grid-template-columns: minmax(210px, 30%) 1fr; min-height: 0; }
+  #native aside, #native article { padding: 14px; overflow: auto; min-width: 0; }
+  #native aside { border-right: 1px solid var(--border); }
+  #native select, #native pre { width: 100%; }
+  #native pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  #native ul { padding-left: 20px; }
+  #native li { margin-bottom: 5px; }
+  @media (max-width: 650px) {
+    #native { grid-template-columns: 1fr; grid-template-rows: minmax(85px, 35%) 1fr; }
+  }
+
   /* Network */
   #network { flex: 1; display: flex; min-height: 0; }
   #requests { flex: 1; min-width: 0; overflow: auto; }
@@ -361,6 +372,7 @@
   <div class="levels" id="tabs" role="group" aria-label="Panels">
     <button data-tab="console" aria-pressed="true">Console</button>
     <button data-tab="network" aria-pressed="false">Network</button>
+    <button data-tab="native" aria-pressed="false">Native</button>
   </div>
   <div class="status" id="status">Connected</div>
   <div class="spacer"></div>
@@ -382,6 +394,7 @@
     <input type="search" id="net-filter" placeholder="Filter, -term hides" aria-label="Filter requests, a leading minus hides matches" />
     <button id="net-clear" class="ghost" title="Clear the list">Clear</button>
   </div>
+  <div class="tools hidden" data-for="native"><button id="native-refresh">Refresh runtime</button></div>
 </header>
 <div id="console" data-for="console" role="log" aria-live="polite"></div>
 <main id="network" class="hidden" data-for="network">
@@ -424,6 +437,19 @@
       <div id="detail-response"></div>
     </section>
   </aside>
+</main>
+<main id="native" class="hidden" data-for="native">
+  <aside aria-label="Phoenix runtime status">
+    <h3>Phoenix runtime</h3>
+    <p id="native-build" role="status"></p>
+    <ul id="native-patches"></ul>
+  </aside>
+  <article aria-label="Plugin sources">
+    <label for="native-plugin">Installed plugins</label>
+    <select id="native-plugin"></select>
+    <p id="native-meta" role="status"></p>
+    <pre id="native-source"></pre>
+  </article>
 </main>
 <div class="menu hidden" id="menu" role="menu">
   <button role="menuitem" data-act="copy">Copy as phoenix request</button>
@@ -857,7 +883,7 @@ let menuEntry = null;
 let noteTimer = null;
 
 function showTab(name) {
-  tab = name === 'network' ? 'network' : 'console';
+  tab = ['console', 'network', 'native'].includes(name) ? name : 'console';
   for (const button of document.querySelectorAll('#tabs button')) {
     button.setAttribute('aria-pressed', String(button.dataset.tab === tab));
   }
@@ -866,7 +892,8 @@ function showTab(name) {
   }
   try { localStorage.setItem('sunbird.tab', tab); } catch {}
   if (tab === 'network') pollNet();
-  else if ($('follow').checked) view.scrollTop = view.scrollHeight;
+  if (tab === 'native') refreshNative();
+  if (tab === 'console' && $('follow').checked) view.scrollTop = view.scrollHeight;
 }
 
 function size(bytes) {
@@ -1205,6 +1232,51 @@ for (const button of document.querySelectorAll('#tabs button')) {
   button.onclick = () => showTab(button.dataset.tab);
 }
 
+let nativeCatalog = new Map();
+let sourceGeneration = 0;
+async function showNativeSource() {
+  const request = ++sourceGeneration;
+  const plugin = nativeCatalog.get($('native-plugin').value);
+  $('native-source').textContent = '';
+  $('native-meta').textContent = plugin
+    ? [plugin.version, plugin.enabled ? 'Enabled' : 'Disabled', plugin.error].filter(Boolean).join(' · ')
+    : 'Choose a plugin to inspect';
+  if (!plugin) return;
+  try {
+    const source = await api('/plugins/' + encodeURIComponent(plugin.name));
+    if (request === sourceGeneration) $('native-source').textContent = source;
+  } catch {
+    if (request === sourceGeneration) {
+      $('native-source').textContent = 'Source text is available for JavaScript plugins.';
+    }
+  }
+}
+
+async function refreshNative() {
+  try {
+    const [health, state] = await Promise.all([api('/health'), api('/status')]).then(rows => rows.map(text => JSON.parse(text)));
+    $('native-build').textContent = state.version + (health.window_seen ? ' · Window detected' : '');
+    const rows = health.patches.map(patch => {
+      const row = document.createElement('li');
+      row.textContent = patch.name + (patch.error ? ' · ' + patch.error : ' · Active');
+      return row;
+    });
+    $('native-patches').replaceChildren(...rows);
+    const list = $('native-plugin');
+    const chosen = list.value;
+    nativeCatalog = new Map(state.plugins.filter(plugin => plugin.installed).map(plugin => [plugin.name, plugin]));
+    list.replaceChildren(new Option('Choose a plugin', ''));
+    for (const id of [...nativeCatalog.keys()].sort()) list.add(new Option(id, id));
+    if (nativeCatalog.has(chosen)) list.value = chosen;
+    await showNativeSource();
+  } catch {
+    $('native-build').textContent = 'Could not load Phoenix runtime status';
+  }
+}
+
+$('native-plugin').onchange = showNativeSource;
+$('native-refresh').onclick = refreshNative;
+
 let savedTab = 'console';
 try { savedTab = localStorage.getItem('sunbird.tab') || 'console'; } catch {}
 showTab(savedTab);
@@ -1214,7 +1286,7 @@ setInterval(() => {
   poll();
   if (tab === 'network') pollNet();
 }, 1500);
-prompt.focus();
+if (tab === 'console') prompt.focus();
 </script>
 </body>
 </html>

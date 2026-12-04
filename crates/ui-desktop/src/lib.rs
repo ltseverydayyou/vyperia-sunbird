@@ -9,6 +9,7 @@
 
 #[cfg(target_os = "linux")] mod linux;
 #[cfg(target_os = "macos")] mod macos;
+#[cfg(windows)] mod devtools;
 #[cfg(windows)] mod webview;
 #[cfg(windows)] mod windows;
 
@@ -250,17 +251,20 @@ fn take_shortcut(shortcut: Shortcut) -> bool {
       .is_some_and(|handler| handler(shortcut))
 }
 
-/// Opens the Sunbird `DevTools` / Runtime Console in the default browser
-/// ([`DEVTOOLS_SHORTCUT`] while Discord Phoenix is focused).
+/// Opens Sunbird's developer tools ([`DEVTOOLS_SHORTCUT`] in Discord Phoenix).
 pub fn open_devtools() {
    if let Some(config) = config() {
-      open_page(&(config.devtools_url)());
+      let url = (config.devtools_url)();
+      #[cfg(windows)]
+      devtools::open(url);
+      #[cfg(not(windows))]
+      open_devtools_page(&url);
    }
 }
 
-fn open_page(url: &str) {
+fn open_devtools_page(url: &str) {
    if let Err(err) = open_url(url) {
-      log::warn!("desktop ui: could not open {url}: {err}");
+      log::warn!("desktop ui: could not open DevTools: {err}");
    }
 }
 
