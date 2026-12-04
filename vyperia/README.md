@@ -22,3 +22,15 @@ node --test vyperia/tests/ports.test.mjs
 Individual ports live in `vyperia/ports/`. The builder reads their permissions and the pinned upstream credits before writing standalone Sunbird bundles to `vyperia/dist/`. The tests cover plugin registration, cleanup and behavior against a simulated Sunbird API. All 22 ports loaded on Windows Phoenix `0.1.0.2383` with Sunbird `0.6.7` (`45b555e`). The Platform Indicators test confirmed a native presence lookup and indicator render on that build.
 
 The imported runtime comes from [Sunbird](https://github.com/sunbird-tools/sunbird). The plugin inventory follows [Vencord commit `4a96887`](https://github.com/Vendicated/Vencord/tree/4a96887e7ce14119a5f48b5cf13819fc1908ba3b/src/plugins). Current authors and links are resolved from that snapshot.
+
+## Windows update feed
+
+The Vyperia Windows launcher and runtime use the latest GitLab release, not the upstream Sunbird asset service. Releases contain a version.json manifest and CRC-32 checksums for the Windows x64 launcher, runtime, and all 22 JavaScript ports plus the native PinDMs component. PinDMs category relocation is tied to the tested Phoenix 0.1.0.2383 build; a future Discord update may need a new renderer patch.
+
+Stage the Windows release from a successful Rust build and the matching PinDMs WASM:
+
+    node vyperia/stage-release.mjs <Rust release dir> <PinDMs.wasm> <new output dir>
+
+Platform Indicators 0.1.2 adds experimental native profile badges. It requests HTTP permission to fetch fixed PNG artwork hosted in this GitLab project. Live profile placement is not yet verified; badges can be cached by Phoenix until the next profile fetch.
+
+The desktop shortcuts open Sunbird's developer dashboard, not Chromium/Electron DevTools.

@@ -16,7 +16,7 @@ const notes = {
   messageLatency: "Timing from valid message nonces in a message-header accessory.",
   messageLinkEmbeds: "Open a linked-message preview from the message menu on demand.",
   noPendingCount: "Covers friend requests and message requests.",
-  platformIndicators: "Device icons in DM rows, member lists and message headers where those slots are available. Device details also appear in the message menu.",
+  platformIndicators: "Device icons in DM rows, member lists and message headers. Experimental profile badges use the same device/status data and GitLab-hosted icons; profile rendering still needs live verification.",
   replyTimestamp: "Shows the time under a reply when the referenced message is already loaded.",
   reverseImageSearch: "Pick an image and a search provider from the message menu.",
   sendTimestamps: "Native composer button copies a timestamp for now. Use /timestamp for a custom date or time, or inline backtick time syntax.",
@@ -59,6 +59,8 @@ function row(plugin) {
   const name = `[${plugin.name}](${source})`;
   const port = ports.get(plugin.id);
   if (port) return [name, `\`vyperia-${port}\``, notes[plugin.id]];
+  if (plugin.id === "pinDMs") return [name, "Native PinDMs port", "Native DM category relocation and persistent shortcuts; Windows Phoenix 0.1.0.2383 only."];
+  if (plugin.id === "consoleShortcuts") return [name, "Native runtime", "Ctrl+Shift+I, Ctrl+Shift+J, Ctrl+Shift+C and F12 open Sunbird DevTools on supported desktop builds."];
   if (Object.hasOwn(bundled, plugin.id)) return [name, "Sunbird equivalent", `\`${bundled[plugin.id]}\` in Sunbird 0.6.7. Feature coverage can differ.`];
   if (/\.(?:web|browser|dev)$/.test(plugin.id)) return [name, "Web or developer target", "Targets browser or Vencord tooling."];
   if (plugin.usesNative) return [name, "Needs a Phoenix port", "Uses desktop-client APIs or a native Vencord module."];

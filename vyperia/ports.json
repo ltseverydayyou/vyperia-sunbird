@@ -2,7 +2,7 @@
   "platform-indicators": {
     "upstream": "platformIndicators",
     "version": "0.1.2",
-    "permissions": ["gateway", "discord"]
+    "permissions": ["gateway", "discord", "http"]
   },
   "clear-urls": {
     "upstream": "clearURLs",
