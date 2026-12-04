@@ -1,0 +1,14 @@
+deploy-pages:
+  image: alpine:3.20
+  script:
+    - mkdir -p public
+    - cp -R releases public/
+    - cp -R "releases/$(cat current)/." public/
+    - printf '<!doctype html><meta charset="utf-8"><title>Vyperia Sunbird</title><a href="plugins/index.json">Plugin catalog</a> | <a href="plugins/sunbird-windows-x86_64.exe">Windows launcher</a>' > public/index.html
+    - test -s public/plugins/index.json
+  pages: true
+  artifacts:
+    expire_in: never
+    paths: [public]
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "catalog-pages"'
