@@ -19,6 +19,12 @@ const bin = "phoenix-windows-x86_64.dll", launcher = "sunbird-windows-x86_64.exe
 writeFileSync(join(dir, bin), dll);
 writeFileSync(join(dir, launcher), exe);
 writeFileSync(join(dir, "PinDMs.wasm"), wasm);
+const art = new URL("./platform-art/", import.meta.url);
+const artOut = join(dir, "platform-art");
+mkdirSync(artOut);
+for (const name of readdirSync(art).filter(name => name.endsWith(".png"))) {
+  copyFileSync(new URL(name, art), join(artOut, name));
+}
 
 const built = spawnSync(process.execPath, ["vyperia/build.mjs", dir], { stdio: "inherit" });
 if (built.status !== 0) throw new Error("Plugin build failed");

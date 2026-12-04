@@ -10,7 +10,7 @@ const testUser = "123456789012345678";
 const channel = "234567890123456789";
 const other = "345678901234567890";
 
-function harness(name, configured = {}, nativePresence) {
+function harness(name, configured = {}, nativePresence, extra = {}) {
   const settingHandlers = {};
   const hooks = new Map();
   const registrations = [];
@@ -37,7 +37,7 @@ function harness(name, configured = {}, nativePresence) {
   ].map(type => [type, spec => add(type, spec)]));
   Object.assign(ui, {
     async showSheet(options) { calls.push(["sheet", options]); return 0; },
-    async choose(options) { calls.push(["choose", options]); return 0; },
+    async choose(options) { calls.push(["choose", options]); return extra.choice ?? 0; },
     copy(value) { calls.push(["copy", value]); },
     openUrl(value) { calls.push(["url", value]); },
     toast(value) { calls.push(["toast", value]); },
@@ -49,15 +49,25 @@ function harness(name, configured = {}, nativePresence) {
   for (const perm of permissions) assert.ok(known.includes(perm), `Invalid permission ${perm}`);
   const api = {
     platform: "windows",
-    ...(permissions.includes("gateway") ? { gateway } : {}),
+    ...(permissions.includes("gateway") ? {
+      gateway,
+      stores: {
+        async sql(query, key) {
+          const value = extra.cached?.(query, key);
+          return value ? [{ payload: JSON.stringify(value) }] : [];
+        },
+      },
+    } : {}),
     ...(permissions.includes("messages") ? { messages: { onSend: fn => add("send", fn) } } : {}),
     ...(permissions.includes("discord") || permissions.includes("discord-read") ? {
       discord: {
         onRequest: (filter, fn) => add("request", { filter, fn }),
         onResponse: (filter, fn) => add("response", { filter, fn }),
-        async get(path) { calls.push(["get", path]); return { ok: false }; },
+        async get(path) { calls.push(["get", path]); return extra.get?.(path) ?? { ok: false }; },
+        async post(path, body) { calls.push(["post", path, body]); return extra.post?.(path, body) ?? { ok: false }; },
+        async delete(path) { calls.push(["delete", path]); return extra.delete?.(path) ?? { ok: false }; },
+        async me() { return extra.me ?? null; },
         ...(nativePresence && permissions.includes("discord") ? {
-          async me() { return null; },
           async command(name, args) {
             assert.equal(name, "get_presence");
             return nativePresence(args.user_id);
@@ -166,28 +176,164 @@ test("platform icons can use Phoenix's local presence store", async () => {
   host.unload();
 });
 
-test("profile badges preserve existing badges and display simultaneous device statuses", async () => {
+test("own session badges retain the desktop, mobile and console together", async () => {
   const host = harness("platform-indicators", {}, id =>
-    id === testUser ? { status: "online", platforms: [["desktop", "online"], ["embedded", "idle"]] } : null,
+    id === testUser ? { status: "online", platforms: [["desktop", "online"]] } : null,
   );
-  const response = host.spec("response").fn;
-  const existing = { id: "official", description: "Existing badge", icon: "abc" };
-  const ctx = { status: 200, path: `/users/${testUser}/profile?with_mutual_guilds=true`,
-    json: () => ({ user: { id: testUser }, badges: [existing], extra: "preserved" }) };
-  const result = await response(ctx);
-  assert.equal(result.body.badges.length, 3);
-  assert.match(result.body.badges[0].simple_icon_url, /desktop-online\.png$/);
-  assert.match(result.body.badges[1].simple_icon_url, /embedded-idle\.png$/);
-  assert.equal(result.body.badges[2], existing);
-  assert.equal(result.body.extra, "preserved");
-  assert.match(result.body.badges[0].icon, /^phx_u_[a-f0-9]+$/);
-  assert.equal(await response({ ...ctx, status: 403 }), undefined);
-  assert.equal(await response({ ...ctx, path: `/users/${other}/profile` }), undefined);
-  host.emit("presenceUpdate", { user: { id: testUser }, status: "offline" });
-  assert.equal(await response(ctx), undefined);
+  const view = host.spec("addMessageHeaderDecoration");
+  const payload = {
+    user: { id: testUser },
+    sessions: [
+      { session_id: "all", client_info: { client: "unknown" }, status: "online" },
+      { session_id: "pc", client_info: { client: "desktop" }, status: "online" },
+      { session_id: "console", client_info: { client: "embedded", os: "ps5" }, status: "idle" },
+      { session_id: "phone", client_info: { client: "mobile" }, status: "dnd" },
+    ],
+  };
+  host.emit("ready", payload);
+  host.emit("ready", { user: { id: testUser } });
+  assert.equal(view.render({ userId: testUser }).icons.length, 3);
+  await new Promise(setImmediate);
+  assert.equal(view.render({ userId: testUser }).text, "Desktop · Mobile · Embedded (Console or Game)");
+  host.emit("sessionsReplace", [payload.sessions[1]]);
+  assert.equal(view.render({ userId: testUser }).icons.length, 1);
   host.unload();
-  assert.ok(host.registrations.every(record => !record.active));
 });
+
+test("profiles and card badge responses retain original badges and avoid duplicate platforms", async () => {
+  const host = harness("platform-indicators");
+  const hooks = host.registrations.filter(entry => entry.type === "response").map(entry => entry.spec);
+  assert.equal(hooks.map(hook => hook.filter.pathSuffix).join(","), "/profile,/badges");
+  host.emit("presenceUpdate", { user_id: testUser, status: "online", client_status: { desktop: "online", xbox: "idle" } });
+  const original = { user: { id: testUser }, badges: [{ id: "original" }], unrelated: "keep me" };
+  const profile = { status: 200, path: `/users/${testUser}/profile?with_mutual_guilds=true`, json: () => original };
+  const first = await hooks[0].fn(profile);
+  assert.equal(first.body.badges.map(badge => badge.description ?? badge.id).join(","), "Desktop · Online (Platform Indicators),Embedded (Console or Game) · Idle (Platform Indicators),original");
+  assert.match(first.body.badges[1].icon, /^phx_u_/);
+  assert.match(first.body.badges[1].simple_icon_url, /\/vyperia-windows\/0\.1\.3\/embedded-idle\.png$/);
+  assert.equal(first.body.unrelated, original.unrelated);
+  const second = await hooks[0].fn({ ...profile, json: () => first.body });
+  assert.equal(second.body.badges.length, 3);
+  const card = await hooks[1].fn({ status: 404, path: `/users/${testUser}/badges`, json: () => null });
+  assert.equal(card.status, 200);
+  assert.equal(typeof card.body.badges[0].badge_id, "number");
+  assert.equal(card.body.badges[0].owned, true);
+  assert.match(card.body.badges[1].simple_icon_url, /^https:\/\/cdn\.discordapp\.com\/badge-icons\/phx_u_/);
+  assert.equal(await hooks[1].fn({ status: 403, path: `/users/${testUser}/badges` }), undefined);
+  assert.equal(await hooks[0].fn({ ...profile, json: () => ({ user: { id: testUser, bot: true } }) }), undefined);
+  host.unload();
+});
+
+test("native reads do not restore a device after gateway offline", async () => {
+  const host = harness("platform-indicators", {}, () => ({ status: "online", platforms: [["desktop", "online"]] }));
+  const member = host.spec("addMemberDecoration");
+  member.render({ userId: testUser });
+  host.emit("presenceUpdate", { user_id: testUser, status: "offline" });
+  await new Promise(setImmediate);
+  assert.equal(member.render({ userId: testUser }), undefined);
+  host.emit("presenceUpdate", { user_id: testUser, status: "online", client_status: { mobile: "idle" } });
+  assert.match(member.render({ userId: testUser }).text, /Mobile/);
+  host.unload();
+});
+
+test("anonymous upload and final message share the same name and preserve spoiler and archive suffix", () => {
+  const host = harness("anonymise-file-names", { method: "consistent", consistent: "testing" });
+  const [upload, send] = host.registrations.filter(entry => entry.type === "request").map(entry => entry.spec.fn);
+  const nick = "SPOILER_testing.tar.gz";
+  const req = { path: "/channels/" + channel + "/attachments", json: () => ({ files: [{ id: "2", filename: "SPOILER_private.tar.gz" }] }) };
+  assert.equal(upload(req).body.files[0].filename, nick);
+  const body = { content: "file", attachments: [{ id: "2", filename: "SPOILER_private.tar.gz", uploaded_filename: "uploads/2/" + nick }] };
+  assert.equal(send({ path: "/channels/" + channel + "/messages", json: () => body }).body.attachments[0].filename, nick);
+  assert.equal(send({ path: "/channels/" + other + "/messages", json: () => body }), undefined);
+  host.spec("addComposerButton").onPress({ channelId: channel });
+  assert.equal(upload(req), undefined);
+  host.unload();
+});
+
+test("profile themes keep the signed-in user's theme and other profile fields", async () => {
+  const host = harness("no-profile-themes", {}, undefined, { me: { id: other } });
+  const hook = host.spec("response").fn;
+  const make = id => ({ status: 200, path: "/users/" + id + "/profile", json: () => ({
+    user: { id }, user_profile: { bio: "test", theme_colors: [1, 2] }, guild_member_profile: { theme_colors: [3, 4], banner: "abc" },
+  }) });
+  const changed = await hook(make(testUser));
+  assert.equal(changed.body.user_profile.bio, "test");
+  assert.equal(changed.body.user_profile.theme_colors, undefined);
+  assert.equal(changed.body.guild_member_profile.banner, "abc");
+  assert.equal(await hook(make(other)), undefined);
+  host.unload();
+});
+
+test("reply mentions respect cached user exceptions, forwards and the one-reply override", async () => {
+  const role = "545454545454545454";
+  const host = harness("no-reply-mention", { roleList: role }, undefined, {
+    cached: query => query.includes("messages") ? { channel_id: channel, author: { id: testUser }, member: { roles: [role] } } : undefined,
+  });
+  const mute = harness("no-reply-mention");
+  const make = (type = 0) => ({
+    path: "/channels/" + channel + "/messages",
+    json: () => ({ content: "reply", message_reference: { message_id: other, type }, allowed_mentions: { replied_user: true, parse: ["users"] } }),
+  });
+  assert.equal(await host.spec("request").fn(make()), undefined);
+  assert.equal(await mute.spec("request").fn(make(1)), undefined);
+  const change = await mute.spec("request").fn(make());
+  assert.equal(change.body.allowed_mentions.replied_user, false);
+  assert.equal(change.body.allowed_mentions.parse[0], "users");
+  mute.spec("addComposerButton").onPress({ channelId: channel });
+  assert.equal(await mute.spec("request").fn(make()), undefined);
+  assert.equal((await mute.spec("request").fn(make())).body.allowed_mentions.replied_user, false);
+  host.unload();
+  mute.unload();
+});
+
+test("timeout duration uses the cached guild member's current deadline", async () => {
+  const host = harness("show-timeout-duration", {}, undefined, {
+    cached: () => ({ communication_disabled_until: new Date(Date.now() + 120_000).toISOString() }),
+  });
+  const ctx = { message: { guild_id: channel, author: { id: other } } };
+  assert.equal(await host.spec("addMessageAction").visible(ctx), true);
+  assert.match((await host.spec("addMessageAccessory").render(ctx)).text, /^Timeout until /);
+  await host.spec("addMessageAction").onPress(ctx);
+  assert.match(host.calls[0][1].text, /2m remaining/);
+  host.unload();
+});
+
+test("view icons preserves animated artwork and uses trusted CDN paths", async () => {
+  const avatar = "a_0123456789abcdef0123456789abcdef";
+  const host = harness("view-icons", { format: "jpg", resolution: "512" }, undefined, {
+    get: path => ({ ok: path.endsWith("/profile"), json: () => ({ user: { id: testUser, avatar } }) }),
+  });
+  await host.spec("addMessageAction").onPress({ message: { author: { id: testUser } } });
+  const [, url] = host.calls.find(([kind]) => kind === "url");
+  assert.equal(url, "https://cdn.discordapp.com/avatars/" + testUser + "/" + avatar + ".webp?size=512&animated=true");
+  host.unload();
+});
+
+test("quick mention copies a mention without sending a message", () => {
+  const host = harness("quick-mention");
+  const menu = host.spec("addMessageAction");
+  menu.onPress({ message: { author: { id: testUser } } });
+  assert.deepEqual(host.calls[0], ["copy", "<@" + testUser + "> "]);
+  host.unload();
+});
+
+test("friend invites use the local viewer and honor a declined revoke", async () => {
+  const host = harness("friend-invites", {}, undefined, {
+    choice: 1,
+    post: () => ({ ok: true, json: () => ({ code: "Example", max_uses: 5 }) }),
+    get: () => ({ ok: true, json: () => [] }),
+  });
+  const command = host.spec("command");
+  await command.execute("create");
+  assert.equal(host.calls[0][1], "/users/@me/invites");
+  assert.deepEqual(host.calls.find(([kind]) => kind === "copy"), ["copy", "https://discord.gg/Example"]);
+  await command.execute("list");
+  assert.match(host.calls.at(-1)[1].text, /No active friend invites/);
+  await command.execute("revoke");
+  assert.equal(host.calls.some(([kind]) => kind === "delete"), false);
+  host.unload();
+});
+
 test("clear URLs preserves signed links, query order and inline code", () => {
   const host = harness("clear-urls");
   const send = host.spec("send");

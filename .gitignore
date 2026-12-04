@@ -101,3 +101,5 @@
 !/vyperia/ports/*.ts
 !/vyperia/tests/
 !/vyperia/tests/*.test.mjs
+!/vyperia/platform-art/
+!/vyperia/platform-art/*.png

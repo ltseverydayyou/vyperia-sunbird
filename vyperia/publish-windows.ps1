@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory=$true)][string]$Version,
-    [Parameter(Mandatory=$true)][string]$Stage
+    [Parameter(Mandatory=$true)][string]$Stage,
+    [string]$Description
 )
 $ErrorActionPreference='Stop'
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw 'Expected a semantic version' }
@@ -18,6 +19,8 @@ try {
     if ($LASTEXITCODE -or !$ProjectId) { throw 'Cannot find GitLab project' }
     $Manifest=Get-Content (Join-Path $Stage 'version.json') -Raw | ConvertFrom-Json
     if (!$Manifest.loader -or !$Manifest.loader_crcs.'phoenix-windows-x86_64.dll' -or !$Manifest.launcher_crcs.'sunbird-windows-x86_64.exe') { throw 'Invalid release manifest' }
+    $Count=@($Manifest.plugins.PSObject.Properties).Count
+    if (!$Description) { $Description="Windows x64 launcher and runtime with $Count Vencord ports and native PinDMs. See vyperia/COMPATIBILITY.md for coverage." }
     $Files=@(Get-ChildItem -LiteralPath $Stage -Recurse -File)
     if ($Files.Count -lt 5) { throw 'Incomplete release' }
     $Base="projects/$ProjectId/packages/generic/vyperia-windows/$Version"
@@ -46,7 +49,7 @@ try {
             name="Vyperia Sunbird $Version"
             tag_name=$Tag
             ref=$Ref
-            description="Windows x64 launcher and runtime with the Vyperia GitLab update feed. Includes 22 Vencord ports and native PinDMs for Phoenix 0.1.0.2383. Profile device badges are experimental; developer shortcuts open the Sunbird dashboard. See vyperia/COMPATIBILITY.md for coverage and limitations."
+            description=$Description
             assets=@{links=$Links}
         }
         $Json=Join-Path $Tmp 'release-request.json'
