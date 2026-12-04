@@ -2091,6 +2091,18 @@ fn on_event<'js>(
    let Some(registry) = ctx.userdata::<Desktop<'js>>() else {
       return noop_handle(ctx);
    };
+   if event == "rowBackspaceClick" {
+      let id = NEXT_TAP.fetch_add(1, Ordering::Relaxed);
+      registry.backspace_clicks.borrow_mut().push((id, plugin.to_owned(), handler));
+      double_click::set_backspace_active(true);
+      return Function::new(ctx.clone(), move |ctx: Ctx<'js>| {
+         if let Some(registry) = ctx.userdata::<Desktop<'js>>() {
+            let mut clicks = registry.backspace_clicks.borrow_mut();
+            clicks.retain(|(held, ..)| *held != id);
+            double_click::set_backspace_active(!clicks.is_empty());
+         }
+      });
+   }
    if event != "rowDoubleTap" {
       return noop_handle(ctx);
    }
@@ -2137,6 +2149,25 @@ pub fn double_tap(engine: &Engine, message_id: u64) -> Option<String> {
          }
       }
       pressed.take()
+   })
+}
+
+pub fn backspace_click(engine: &Engine, message_id: u64) -> bool {
+   engine.with(|ctx| {
+      let Some(registry) = ctx.userdata::<Desktop<'_>>() else { return false; };
+      let handlers = registry.backspace_clicks.borrow().iter()
+         .map(|(_, plugin, handler)| (plugin.clone(), handler.clone())).collect::<Vec<_>>();
+      drop(registry);
+      for (plugin, handler) in handlers {
+         let Ok(ev) = build_message_context(&ctx, message_id, 0, true) else { continue; };
+         restart_budget(&ctx);
+         match handler.call::<_, Value<'_>>((ev,)).catch(&ctx) {
+            Ok(value) if value.as_bool() == Some(true) => return true,
+            Ok(_) => {},
+            Err(err) => log::error!("[{plugin}] onEvent rowBackspaceClick: {err}"),
+         }
+      }
+      false
    })
 }
 
@@ -2203,6 +2234,7 @@ fn notify<'js>(
       phoenix_ui_desktop::notify(&title, body.as_deref());
       return noop_handle(ctx);
    };
+   let _ = phoenix_ui_desktop::notify_background(&title, body.as_deref());
    log::info!("[notify] {plugin}: {title}");
    if let Some(on_press) = on_press
       && let Some(registry) = ctx.userdata::<Desktop<'js>>()

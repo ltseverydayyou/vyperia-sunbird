@@ -152,6 +152,27 @@ pub mod buttons {
          if ptr < 0x10000 { return None; }
          Some(unsafe { std::slice::from_raw_parts(ptr as *const u64,len) }.to_vec())
       }
+      fn group_style(label: &str) -> (Option<u32>, &str) {
+         if let Some((hex, title)) = label.strip_prefix('#').and_then(|v| v.split_once(':'))
+            && hex.len() == 6
+            && hex.bytes().all(|b| b.is_ascii_hexdigit())
+            && let Ok(rgb) = u32::from_str_radix(hex, 16)
+         {
+            return (Some(0xff00_0000 | rgb), title);
+         }
+         (None, label)
+      }
+      #[cfg(test)]
+      mod tests {
+         use super::group_style;
+         #[test]
+         fn category_color_preserves_default_and_custom_labels() {
+            assert_eq!(group_style("#ED4245:Category: A"), (Some(0xffed4245), "Category: A"));
+            assert_eq!(group_style("#000000:Black"), (Some(0xff000000), "Black"));
+            assert_eq!(group_style("Category"), (None, "Category"));
+            assert_eq!(group_style("#broken:Category"), (None, "#broken:Category"));
+         }
+      }
       fn plan(buttons:&[Button], ids:&[u64], header:usize, index:usize) -> Option<Plan> {
          if index < header { return None; }
          let mut groups:Vec<Group> = Vec::new();
@@ -160,7 +181,8 @@ pub mod buttons {
             if let Some(label)=b.label.strip_prefix("m:") {
                let mut b=b.clone(); b.label=label.into(); headings.push(b);
             } else if let Some(label)=b.label.strip_prefix("g0:").or_else(||b.label.strip_prefix("g1:")) {
-               let mut b2=b.clone(); b2.label=label.into();
+               let (color, title)=group_style(label);
+               let mut b2=b.clone(); b2.label=title.into(); b2.tint=color.or(b.tint);
                groups.push(Group{heading:b2,collapsed:b.label.starts_with("g1:"),ids:Vec::new()});
             } else if let Some(id)=b.label.strip_prefix("p:").and_then(|v|v.parse::<u64>().ok()) {
                if let Some(g)=groups.last_mut() { g.ids.push(id); }

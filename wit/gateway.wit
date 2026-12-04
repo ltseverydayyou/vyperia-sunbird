@@ -47,6 +47,12 @@ interface gateway {
 
 /// Needs the `gateway` grant. Read-only SQL over the client's own cache, at most 10000 rows.
 interface stores {
+   use types.{snowflake};
+   use entities.{message};
+
+   /// Snapshot already held by the client, not a network request. With no channel, only live rows are consulted.
+   cached-message: func(channel: option<snowflake>, id: snowflake) -> option<message>;
+
    variant cell {
       null,
       integer(s64),

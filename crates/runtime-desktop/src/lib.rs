@@ -613,11 +613,7 @@ fn route_direct_calls(image: &Image<'static>) {
 /// claims and returns empty on a gated client, so the planner's fallback builds
 /// the real one. The x86 counterpart of macOS's [`close_enforced`].
 fn open_notification_gate(image: &Image<'static>, ix: &located::LazyIndex<'_>) {
-   let decline: &[u8] = match phoenix_hook::x86::Abi::of(image) {
-      phoenix_hook::x86::Abi::SysV => &[0x31, 0xC0, 0xC3],
-      phoenix_hook::x86::Abi::Win64 => &[0x31, 0xC0, 0x90],
-   };
-   let gate = match crate::located::get("locate::notification_gate", || {
+   let gate = match crate::located::get("locate::notification_provider", || {
       phoenix_sigs::locate::notification_gate(ix)
    }) {
       Ok(gate) => gate,
@@ -628,7 +624,11 @@ fn open_notification_gate(image: &Image<'static>, ix: &located::LazyIndex<'_>) {
    };
    // SAFETY: Discord's own code, written from `DllMain` or the constructor
    // before it runs.
-   match unsafe { image.write_code(gate, decline) } {
+   let Some(patch) = gate.patch.get(..gate.len) else {
+      log::warn!("notification gate: invalid patch length");
+      return;
+   };
+   match unsafe { image.write_code(gate.at, patch) } {
       Ok(()) => log::info!("notification gate: open"),
       Err(err) => log::error!("notification gate: {err}"),
    }
@@ -666,6 +666,15 @@ impl Platform for Desktop {
 
    fn query(&self, database: &Path, sql: &str, args: &[String]) -> Result<Rows, StoreError> {
       phoenix_runtime::store::sqlite(database, sql, args)
+   }
+
+   fn cached_message(&self, channel: Option<u64>, id: u64) -> Option<String> {
+      let live = rows::json(id).map(|json| json.to_string());
+      if live.is_some() { return live; }
+      let channel = channel?;
+      let db = store::database(&phoenix_runtime::state()?.files_dir()).ok()?;
+      store::query(&db, "SELECT v FROM messages WHERE k = ?", &[format!("{channel:020}:{id:020}")])
+         .ok()?.first("v")?.text().map(str::to_owned)
    }
 
    fn discord(
@@ -1150,6 +1159,8 @@ impl Platform for Desktop {
       });
       if shown.is_none() {
          phoenix_ui_desktop::notify(title, body);
+      } else {
+         let _ = phoenix_ui_desktop::notify_background(title, body);
       }
    }
 

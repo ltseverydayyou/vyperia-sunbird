@@ -26,6 +26,9 @@ const bin = "phoenix-windows-x86_64.dll", launcher = "sunbird-windows-x86_64.exe
 writeFileSync(join(dir, bin), dll);
 writeFileSync(join(dir, launcher), exe);
 writeFileSync(join(dir, "PinDMs.wasm"), pin);
+const valid = readFileSync(join(components, "valid-user.wasm"));
+if (!valid.subarray(0, 8).equals(magic)) throw new Error("Invalid ValidUser component");
+writeFileSync(join(dir, "valid-user.wasm"), valid);
 const art = new URL("./platform-art/", import.meta.url);
 const artOut = join(dir, "platform-art");
 mkdirSync(artOut);
@@ -53,7 +56,7 @@ const manifest = {
   loader_crcs: { [bin]: crc32(dll) },
   launcher_crcs: { [launcher]: crc32(exe) },
   plugins,
-  wasm_plugins: { PinDMs: crc32(pin), ...native.plugins },
+  wasm_plugins: { PinDMs: crc32(pin), "valid-user": crc32(valid), ...native.plugins },
 };
 writeFileSync(join(dir, "index.json"), JSON.stringify(index, null, 2) + "\n");
 writeFileSync(join(out, "version.json"), JSON.stringify(manifest, null, 2) + "\n");

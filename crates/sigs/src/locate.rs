@@ -1426,16 +1426,17 @@ fn enforced_shape(ix: &Index<'_>, steps: &[Step], this: Reg) -> bool {
    })
 }
 
-/// Where the runtime makes the `surfaces` notification provider decline.
-///
-/// On System V, `client_access::enforced`'s start, to return false. On Win64,
-/// the `movzx eax, cl` in the predicate's kind mapping after its call to
-/// `enforced`, to zero; the `cmove eax, esi` after it moves an `esi` zeroed on
-/// entry. Build 0.1.0.2383 returns the access kind unmapped instead, so there
-/// it is the 3-byte load of that kind, which the same `xor eax, eax; nop`
-/// skips to leave the unenforced answer set before it.
 #[cfg(desktop_locators)]
-pub fn notification_gate(ix: &Index<'_>) -> Found<usize> {
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
+pub struct NotificationGate {
+   pub at:    usize,
+   pub patch: [u8; 3],
+   pub len:   usize,
+}
+
+/// Locates the notification provider's claim predicate.
+#[cfg(desktop_locators)]
+pub fn notification_gate(ix: &Index<'_>) -> Found<NotificationGate> {
    const ENFORCED: usize = 9;
    // Linux and Windows open with `push rax`, macOS with `push rbp; mov rbp,
    // rsp`. The `mov eax, state` after that keeps the scan of every function
@@ -1463,17 +1464,29 @@ pub fn notification_gate(ix: &Index<'_>) -> Found<usize> {
       .filter(|func| x86_enforced_shape(ix, body(ix, &func.head(ENFORCED + 2)), this))
       .one("client_access::enforced")?;
    if !win64 {
-      return Ok(enforced.start);
+      return Ok(NotificationGate {
+         at: enforced.start,
+         patch: [0x31, 0xC0, 0xC3],
+         len: 3,
+      });
    }
    let callers = enforced.callers();
    let steps = callers.iter().map(Func::steps).collect::<Vec<_>>();
-   let mut maps = steps.iter().flat_map(|steps| kind_maps(steps)).collect::<Vec<_>>();
-   // Builds before 2383 also hold an unmapped read in another predicate, so
-   // the read counts only where no mapping is left.
-   if maps.is_empty() {
-      maps = steps.iter().flat_map(|steps| kind_reads(steps, enforced.start)).collect();
+   let checks = steps.iter().flat_map(|steps| notification_checks(ix, steps, enforced.start))
+      .collect::<Vec<_>>();
+   if !checks.is_empty() {
+      return crate::one("notification provider check", &checks).map(|at| NotificationGate {
+         at,
+         patch: [0x31, 0xC0, 0x90],
+         len: 2,
+      });
    }
-   crate::one("notification gate", &maps)
+   let maps = steps.iter().flat_map(|steps| kind_maps(steps)).collect::<Vec<_>>();
+   crate::one("notification gate mapping", &maps).map(|at| NotificationGate {
+      at,
+      patch: [0x31, 0xC0, 0x90],
+      len: 3,
+   })
 }
 
 /// The length of an x86 `push rbp; mov rbp, rsp` opening `head`, or 0.
@@ -1566,34 +1579,39 @@ fn kind_maps(steps: &[Step]) -> Vec<usize> {
       .collect()
 }
 
-/// The 3-byte `mov r8, [slot]` of each `call enforced; mov r8, 2; test al, al;
-/// je; ...; call access; mov r8, [slot]` in `steps`: `r8` (callee-saved) holds
-/// 2, the unenforced answer, until the access function's kind replaces it.
+/// Build 2383 has an unmapped access-kind reader returning 2. Match the
+/// predicate that returns zero on an unenforced result, not that reader.
 #[cfg(desktop_locators)]
-fn kind_reads(steps: &[Step], enforced: usize) -> Vec<usize> {
-   steps
-      .iter()
-      .enumerate()
-      .filter(|(_, call)| call.op == Op::Call(enforced))
-      .filter_map(|(at, _)| {
-         let after = &steps[at + 1..];
-         let (set, answer) = after.iter().take(3).enumerate().find_map(|(set, step)| {
-            match step.op {
-               Op::Imm { reg, value: 2 } if reg != 0 => Some((set, reg)),
-               _ => None,
-            }
-         })?;
-         let rest = &after[set + 1..];
-         let read = rest.windows(2).position(|pair| {
-            matches!(
-               (pair[0].op, pair[1].op),
-               (Op::Call(_), Op::Load { reg, offset: 0, size: 1, .. }) if reg == answer
-            ) && pair[1].len == 3
-         })? + 1;
-         let kept = rest[..read].iter().all(|step| step.writes & 1 << answer == 0);
-         kept.then_some(rest[read].at)
-      })
-      .collect()
+fn notification_checks(ix: &Index<'_>, steps: &[Step], enforced: usize) -> Vec<usize> {
+   use iced_x86::Mnemonic;
+   steps.windows(3).enumerate().filter_map(|(i, window)| {
+      let [call, test, branch] = window else { return None };
+      let Op::Branch(zero) = branch.op else { return None };
+      if call.op != Op::Call(enforced)
+         || ix.image.read(test.at, 2) != Some(&[0x84, 0xC0])
+         || !matches!(branch.native, Native::X86(Mnemonic::Je))
+      {
+         return None;
+      }
+      let end = steps.iter().position(|step| step.at == zero)?;
+      let tail = steps.get(end..)?;
+      let (clear, copy) = (tail.first()?, tail.get(1)?);
+      let Op::Imm { reg, value: 0 } = clear.op else { return None };
+      if copy.op != (Op::Move { dst: 0, src: reg })
+         || !tail.iter().take(12).any(|step| step.op == Op::Ret)
+      {
+         return None;
+      }
+      let body = steps.get(i + 3..end)?;
+      let has_kind_check = body.iter().any(|step| {
+         step.op == (Op::Cmp { reg: 0, value: 2 })
+      });
+      let reads_kind = body.windows(2).any(|pair| {
+         matches!((pair[0].op, pair[1].op),
+            (Op::Call(_), Op::Load { reg: 0, offset: 0, size: 1, .. }))
+      });
+      (has_kind_check && reads_kind).then_some(test.at)
+   }).collect()
 }
 
 /// `b target` at `site`.

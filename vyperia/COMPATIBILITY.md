@@ -2,7 +2,7 @@
 
 This audit uses Vencord 1.14.9 from the supplied Desktop checkout at `392d76fe6fb49f95edf5493cbcb687693338c541`.
 
-165 tracked upstream plugins were inventoried. 45 JavaScript ports and 18 native WebAssembly ports are included. The table records the available surfaces and remaining Phoenix work.
+165 tracked upstream plugins were inventoried. 46 JavaScript ports and 18 native WebAssembly ports are included. The table records the available surfaces and remaining Phoenix work.
 
 | Upstream plugin | Phoenix availability | Details |
 | --- | --- | --- |
@@ -77,7 +77,7 @@ This audit uses Vencord 1.14.9 from the supplied Desktop checkout at `392d76fe6f
 | [LoadingQuotes](https://github.com/Vendicated/Vencord/blob/392d76fe6fb49f95edf5493cbcb687693338c541/src/plugins/loadingQuotes/index.ts) | Needs a Phoenix adapter | Native client settings and startup UI controls for this feature |
 | [MemberCount](https://github.com/Vendicated/Vencord/blob/392d76fe6fb49f95edf5493cbcb687693338c541/src/plugins/memberCount/index.tsx) | `vyperia-member-count` | Approximate server totals and online counts in the server tooltip. |
 | [MentionAvatars](https://github.com/Vendicated/Vencord/blob/392d76fe6fb49f95edf5493cbcb687693338c541/src/plugins/mentionAvatars/index.tsx) | Needs a Phoenix adapter | Public profile decoration data and native avatar or profile rendering hooks |
-| [MessageClickActions](https://github.com/Vendicated/Vencord/blob/392d76fe6fb49f95edf5493cbcb687693338c541/src/plugins/messageClickActions/index.ts) | `vyperia-message-click-actions` | Double-click your own messages to edit and other messages to reply. Holding Backspace to delete needs a native click hook. |
+| [MessageClickActions](https://github.com/Vendicated/Vencord/blob/392d76fe6fb49f95edf5493cbcb687693338c541/src/plugins/messageClickActions/index.ts) | `vyperia-message-click-actions`, `vyperia-quick-delete` | Double-click to edit or reply after native child controls handle clicks. Separate Quick Delete port handles Backspace + click with permission checks. |
 | [MessageLatency](https://github.com/Vendicated/Vencord/blob/392d76fe6fb49f95edf5493cbcb687693338c541/src/plugins/messageLatency/index.tsx) | `vyperia-message-latency` | Timing from valid message nonces in a message-header accessory. |
 | [MessageLinkEmbeds](https://github.com/Vendicated/Vencord/blob/392d76fe6fb49f95edf5493cbcb687693338c541/src/plugins/messageLinkEmbeds/index.tsx) | `vyperia-message-link-embeds` | Open a linked-message preview from the message menu on demand. |
 | [MessageLogger](https://github.com/Vendicated/Vencord/blob/392d76fe6fb49f95edf5493cbcb687693338c541/src/plugins/messageLogger/index.tsx) | `vyperia-message-logger` | Keeps local message and edit history for messages Phoenix received. |
@@ -157,7 +157,7 @@ This audit uses Vencord 1.14.9 from the supplied Desktop checkout at `392d76fe6f
 | [UserVoiceShow](https://github.com/Vendicated/Vencord/blob/392d76fe6fb49f95edf5493cbcb687693338c541/src/plugins/userVoiceShow/index.tsx) | `vyperia-user-voice-show` | Shows observed voice state in message headers, member rows and profile actions. |
 | [USRBG](https://github.com/Vendicated/Vencord/blob/392d76fe6fb49f95edf5493cbcb687693338c541/src/plugins/usrbg/index.tsx) | Needs a Phoenix adapter | Public profile decoration data and native avatar or profile rendering hooks |
 | [ValidReply](https://github.com/Vendicated/Vencord/blob/392d76fe6fb49f95edf5493cbcb687693338c541/src/plugins/validReply/index.ts) | `vyperia-valid-reply` | Fetches a missing referenced message and adds a local reply preview. |
-| [ValidUser](https://github.com/Vendicated/Vencord/blob/392d76fe6fb49f95edf5493cbcb687693338c541/src/plugins/validUser/index.tsx) | `vyperia-valid-user` | Resolves unknown user mentions through Discord's profile data. |
+| [ValidUser](https://github.com/Vendicated/Vencord/blob/392d76fe6fb49f95edf5493cbcb687693338c541/src/plugins/validUser/index.tsx) | `vyperia-valid-user` | Resolves bot embed mentions with permitted member/profile lookups without adding real pings. |
 | [VoiceChatDoubleClick](https://github.com/Vendicated/Vencord/blob/392d76fe6fb49f95edf5493cbcb687693338c541/src/plugins/vcDoubleClick/index.ts) | Needs a Phoenix adapter | Native voice capture, playback, call input or notification volume controls |
 | [VcNarrator](https://github.com/Vendicated/Vencord/blob/392d76fe6fb49f95edf5493cbcb687693338c541/src/plugins/vcNarrator/index.tsx) | Needs a Phoenix adapter | Native voice capture, playback, call input or notification volume controls |
 | [VencordToolbox](https://github.com/Vendicated/Vencord/blob/392d76fe6fb49f95edf5493cbcb687693338c541/src/plugins/vencordToolbox/index.tsx) | Needs a Phoenix adapter | Native client settings and startup UI controls for this feature |

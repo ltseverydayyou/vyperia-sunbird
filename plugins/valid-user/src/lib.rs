@@ -2,7 +2,6 @@ use std::{
    cell::RefCell,
    collections::{
       HashMap,
-      HashSet,
       VecDeque,
    },
 };
@@ -26,8 +25,9 @@ use sunbird::plugin::{
       subscribe,
    },
    host::{
+      current_user,
       defer,
-      sleep,
+      now,
    },
    json::Value,
    log::{
@@ -40,6 +40,7 @@ use sunbird::plugin::{
    },
    stores::{
       Cell,
+      cached_message,
       sql,
    },
 };
@@ -78,32 +79,23 @@ struct User {
    bot:           Option<bool>,
 }
 
-#[derive(sunbird_sdk::ToJson)]
-struct Update {
-   id:         u64,
-   channel_id: u64,
-   #[json(skip_if_none)]
-   guild_id:   Option<u64>,
-   mentions:   Vec<User>,
-}
-
-/// A message whose mentions wait on `unknown`, by `(channel, message)`.
 struct Waiting {
-   guild:    Option<u64>,
-   mentions: Vec<User>,
-   unknown:  Vec<u64>,
-   added:    bool,
+   guild: Option<u64>,
+   unknown: Vec<u64>,
+   added: bool,
 }
 
 #[derive(Default)]
 struct State {
+   account:  Option<u64>,
    users:    HashMap<u64, User>,
-   misses:   HashSet<u64>,
+   misses:   HashMap<u64, u64>,
+   retry_at: u64,
    waiting:  HashMap<(u64, u64), Waiting>,
    /// Ids being looked up, and whether the API may be asked for each.
-   pending:  HashMap<u64, bool>,
+   pending:  HashMap<u64, (bool, Option<u64>)>,
    batch:    Vec<u64>,
-   fetch:    VecDeque<u64>,
+   fetch:    VecDeque<(u64, Option<u64>)>,
    fetching: bool,
 }
 
@@ -113,52 +105,94 @@ thread_local! {
    static INTERCEPTORS: RefCell<Vec<Interceptor>> = const { RefCell::new(Vec::new()) };
 }
 
-fn mention_ids(text: &str, out: &mut Vec<u64>) {
-   for part in text.split("<@").skip(1) {
-      let part = part.strip_prefix('!').unwrap_or(part);
-      let digits = part.bytes().take_while(u8::is_ascii_digit).count();
-      if (17..=20).contains(&digits)
-         && part[digits..].starts_with('>')
-         && let Ok(id) = part[..digits].parse()
-         && !out.contains(&id)
-      {
-         out.push(id);
-      }
-   }
-}
-
-fn mention_ids_in(value: Option<Value>, out: &mut Vec<u64>) {
-   if let Some(text) = value.and_then(|value| value.text()) {
-      mention_ids(&text, out);
-   }
-}
-
 fn items(value: Option<Value>) -> Vec<Value> {
    value.map(|value| value.items()).unwrap_or_default()
 }
 
-/// Every id mentioned in the message's text, its embeds and its forwards.
-fn mentioned(message: &Value, out: &mut Vec<u64>) {
-   mention_ids_in(message.get("content"), out);
-   for embed in items(message.get("embeds")) {
-      mention_ids_in(embed.get("title"), out);
-      mention_ids_in(embed.get("description"), out);
-      mention_ids_in(
-         embed.get("footer").and_then(|footer| footer.get("text")),
-         out,
-      );
-      mention_ids_in(
-         embed.get("author").and_then(|author| author.get("name")),
-         out,
-      );
-      for field in items(embed.get("fields")) {
-         mention_ids_in(field.get("name"), out);
-         mention_ids_in(field.get("value"), out);
-      }
+fn label(name: &str) -> String {
+   let mut escaped = String::new();
+   for c in name.chars().take(80) {
+      if c.is_control() { continue; }
+      if "\\[]*_~`|<>".contains(c) { escaped.push('\\'); }
+      escaped.push(c);
    }
-   for snapshot in items(message.get("message_snapshots")) {
-      if let Some(inner) = snapshot.get("message") {
-         mentioned(&inner, out);
+   escaped
+}
+
+fn replace_mentions(text: &str, users: &HashMap<u64, User>, links: bool, unknown: &mut Vec<u64>) -> String {
+   let mut out = String::with_capacity(text.len());
+   let mut rest = text;
+   let mut code = 0;
+   while !rest.is_empty() {
+      if rest.starts_with('\\') {
+         let mut chars = rest.char_indices();
+         chars.next();
+         if let Some((at, c)) = chars.next() {
+            let end = at + c.len_utf8();
+            out.push_str(&rest[..end]);
+            rest = &rest[end..];
+            continue;
+         }
+      }
+      if rest.starts_with('`') {
+         let n = rest.bytes().take_while(|b| *b == b'`').count();
+         if code == 0 { code = n; } else if code == n { code = 0; }
+         out.push_str(&rest[..n]);
+         rest = &rest[n..];
+         continue;
+      }
+      if code == 0 && let Some(part) = rest.strip_prefix("<@") {
+         let digits = part.strip_prefix('!').unwrap_or(part);
+         let n = digits.bytes().take_while(u8::is_ascii_digit).count();
+         if (17..=20).contains(&n) && digits[n..].starts_with('>')
+            && let Ok(id) = digits[..n].parse::<u64>()
+         {
+            let end = rest.len()-digits.len()+n+1;
+            if let Some(user) = users.get(&id) {
+               let name = user.global_name.as_deref().filter(|v| !v.is_empty()).unwrap_or(&user.username);
+               if links {
+                  out.push_str(&format!("[@{}](https://discord.com/users/{id})", label(name)));
+               } else {
+                  out.push('@');
+                  out.extend(name.chars().filter(|c| !c.is_control()).take(80));
+               }
+            } else {
+               if !unknown.contains(&id) { unknown.push(id); }
+               out.push_str(&rest[..end]);
+            }
+            rest = &rest[end..];
+            continue;
+         }
+      }
+      let c = rest.chars().next().unwrap();
+      out.push(c);
+      rest = &rest[c.len_utf8()..];
+   }
+   out
+}
+
+fn field(parent: &Value, key: &str, users: &HashMap<u64, User>, links: bool, unknown: &mut Vec<u64>) {
+   if let Some(text) = parent.get(key).and_then(|v| v.text()) {
+      let updated = replace_mentions(&text, users, links, unknown);
+      if updated != text { parent.set(key, &updated.to_json()); }
+   }
+}
+
+fn display(message: &Value, users: &HashMap<u64, User>, unknown: &mut Vec<u64>) {
+   // Never manufacture mention metadata: it is used for notification decisions.
+   // Preserve the message body, including real pings, verbatim.
+   for embed in items(message.get("embeds")) {
+      field(&embed, "title", users, false, unknown);
+      field(&embed, "description", users, true, unknown);
+      if let Some(footer) = embed.get("footer") {
+         field(&footer, "text", users, false, unknown);
+      }
+      if let Some(author) = embed.get("author") {
+         field(&author, "name", users, false, unknown);
+      }
+      for item in items(embed.get("fields")) {
+         field(&item, "name", users, false, unknown);
+         field(&item, "value", users, true, unknown);
       }
    }
 }
@@ -171,39 +205,42 @@ impl State {
    fn learn(&mut self, value: Option<Value>) -> Option<User> {
       let user = User::from_json(value?)?;
       let id = user.id.parse().ok()?;
-      self.settle(id, Some(&user));
       if self.users.len() >= USERS_MAX {
          self.users.clear();
       }
       self.users.insert(id, user.clone());
+      self.misses.remove(&id);
+      self.settle(id, Some(&user));
       Some(user)
    }
 
-   /// Ends the wait on `id`, and hands Discord an update for each message
-   /// with nothing left to wait on.
    fn settle(&mut self, id: u64, user: Option<&User>) {
       self.pending.remove(&id);
+      let users = &self.users;
       self.waiting.retain(|&(channel, message), entry| {
          let Some(at) = entry.unknown.iter().position(|unknown| *unknown == id) else {
             return true;
          };
          entry.unknown.swap_remove(at);
-         if let Some(user) = user {
-            entry.mentions.push(user.clone());
-            entry.added = true;
-         }
-         if !entry.unknown.is_empty() {
-            return true;
-         }
-         if entry.added {
-            let update = Update {
-               id:         message,
-               channel_id: channel,
-               guild_id:   entry.guild,
-               mentions:   std::mem::take(&mut entry.mentions),
-            };
-            if let Err(err) = enqueue(Event::MessageUpdate.name(), &update.to_json()) {
-               write(Level::Warn, &format!("updating a message: {err:?}"));
+         entry.added |= user.is_some();
+         if !entry.unknown.is_empty() { return true; }
+         if entry.added
+            && let Some(cached) = cached_message(Some(channel), message)
+            && let Some(current) = Value::parse(&cached.json().to_text())
+            && let Some(before) = current.get("embeds").map(|v| v.to_text())
+         {
+            display(&current, users, &mut Vec::new());
+            if let Some(after) = current.get("embeds").map(|v| v.to_text())
+               && after != before
+               && let Some(update) = Value::parse("{}")
+            {
+               update.set("id", &message.to_string().to_json());
+               update.set("channel_id", &channel.to_string().to_json());
+               if let Some(guild) = entry.guild { update.set("guild_id", &guild.to_string().to_json()); }
+               update.set("embeds", &after);
+               if let Err(err) = enqueue(Event::MessageUpdate.name(), &update.to_text()) {
+                  write(Level::Warn, &format!("updating embed labels: {err:?}"));
+               }
             }
          }
          false
@@ -214,14 +251,15 @@ impl State {
       if self.misses.len() >= MISSES_MAX {
          self.misses.clear();
       }
-      self.misses.insert(id);
+      self.misses.insert(id, now().saturating_add(120_000));
       self.settle(id, None);
    }
 
    /// Queues `id` for a lookup, false once too many are queued.
-   fn queue(&mut self, id: u64, ask: bool) -> bool {
-      if let Some(may) = self.pending.get_mut(&id) {
+   fn queue(&mut self, id: u64, ask: bool, guild: Option<u64>) -> bool {
+      if let Some((may, server)) = self.pending.get_mut(&id) {
          *may |= ask;
+         if server.is_none() { *server = guild; }
          return true;
       }
       if self.pending.len() >= PENDING_MAX {
@@ -231,77 +269,29 @@ impl State {
          defer(Hook::Lookup.into(), 0);
       }
       self.batch.push(id);
-      self.pending.insert(id, ask);
+      self.pending.insert(id, (ask, guild));
       true
    }
 
-   /// Adds the known users `message` mentions. Returns the mentions it holds
-   /// now and the ids still unknown.
-   fn fill(&mut self, message: &Value) -> (Vec<User>, Vec<u64>) {
-      let mut mentions = items(message.get("mentions"))
-         .into_iter()
-         .filter_map(|value| self.learn(Some(value)))
-         .collect::<Vec<_>>();
-      let given = mentions.len();
-      let mut ids = Vec::new();
-      mentioned(message, &mut ids);
+   fn watch(&mut self, message: &Value, fallback_guild: Option<u64>) {
+      let (Some(id), Some(channel)) = (id_of(message, "id"), id_of(message, "channel_id")) else { return; };
+      self.learn(message.get("author"));
+      for user in items(message.get("mentions")) { self.learn(Some(user)); }
+      if message.get("embeds").is_none() { return; }
+      let guild = id_of(message, "guild_id").or(fallback_guild);
       let mut unknown = Vec::new();
-      for id in ids {
-         if mentions.iter().any(|user| user.id.parse::<u64>() == Ok(id)) {
-            continue;
-         }
-         if let Some(user) = self.users.get(&id) {
-            mentions.push(user.clone());
-         } else if !self.misses.contains(&id) {
-            unknown.push(id);
-         }
-      }
-      if mentions.len() > given {
-         message.set("mentions", &mentions.as_slice().to_json());
-      }
-      (mentions, unknown)
+      display(message, &self.users, &mut unknown);
+      self.waiting.remove(&(channel, id));
+      let at = now();
+      self.misses.retain(|_, expiry| *expiry > at);
+      unknown.retain(|id| !self.misses.contains_key(id));
+      let ask = at >= self.retry_at && unknown.len() <= ASK_MAX;
+      let unknown = unknown.into_iter().filter(|id| self.queue(*id, ask, guild)).collect::<Vec<_>>();
+      if unknown.is_empty() { return; }
+      if self.waiting.len() >= WAITING_MAX { self.waiting.clear(); }
+      self.waiting.insert((channel, id), Waiting { guild, unknown, added: false });
    }
 
-   /// Fills what is known now and waits on the rest, so the message updates
-   /// once they arrive.
-   fn watch(&mut self, message: &Value) {
-      let (Some(id), Some(channel)) = (id_of(message, "id"), id_of(message, "channel_id")) else {
-         return;
-      };
-      self.learn(message.get("author"));
-      // An update without content, like a pin, keeps what it waits for.
-      if message.get("content").is_none() {
-         return;
-      }
-      if let Some(quoted) = message.get("referenced_message") {
-         self.fill(&quoted);
-      }
-      let person = !message
-         .get("author")
-         .and_then(|author| author.get("bot"))
-         .and_then(|bot| bot.boolean())
-         .unwrap_or(false)
-         && message.get("webhook_id").is_none();
-      let (mentions, unknown) = self.fill(message);
-      self.waiting.remove(&(channel, id));
-      let ask = person && unknown.len() <= ASK_MAX;
-      let unknown = unknown
-         .into_iter()
-         .filter(|unknown| self.queue(*unknown, ask))
-         .collect::<Vec<_>>();
-      if unknown.is_empty() {
-         return;
-      }
-      if self.waiting.len() >= WAITING_MAX {
-         self.waiting.clear();
-      }
-      self.waiting.insert((channel, id), Waiting {
-         guild: id_of(message, "guild_id"),
-         mentions,
-         unknown,
-         added: false,
-      });
-   }
 }
 
 /// Phoenix often has the user stored from elsewhere, and one query beats any
@@ -331,42 +321,77 @@ async fn cached(ids: &[u64]) -> Vec<String> {
    }
 }
 
-/// One profile at a time, since Discord rate limits them hard. `/users/{id}`
-/// answers user accounts with 403, and the profile works for them.
+fn sync_account() -> bool {
+   let account = current_user();
+   STATE.with_borrow_mut(|state| {
+      if state.account != account { *state = State { account, ..State::default() }; }
+   });
+   account.is_some()
+}
+
+async fn guild_for(channel: u64) -> Option<u64> {
+   let rows = sql("SELECT substr(k,1,20) FROM channels WHERE substr(k,22)=? LIMIT 2".into(),
+      vec![format!("{channel:020}")]).await.ok()?.rows;
+   if rows.len() != 1 { return None; }
+   match rows.first()?.first()? {
+      Cell::Text(text) => text.parse::<u64>().ok().filter(|id| *id != 0),
+      _ => None,
+   }
+}
+
+enum Lookup {
+   User(Value),
+   Missing,
+   RateLimited(u64),
+}
+
+async fn lookup(path: String) -> Lookup {
+   let Ok(response) = get(path).await else { return Lookup::Missing; };
+   let body = Value::parse(&response.body);
+   if response.status == 200 {
+      return body.and_then(|v| v.get("user")).map_or(Lookup::Missing, Lookup::User);
+   }
+   if response.status == 429 {
+      let retry = body.and_then(|v| v.get("retry_after")).and_then(|v| v.number()).unwrap_or(1.0);
+      let ms = if retry.is_finite() { (retry.max(1.0) * 1000.0).ceil() as u64 } else { 60_000 };
+      return Lookup::RateLimited(ms);
+   }
+   Lookup::Missing
+}
+
 async fn fetch() {
+   let account = current_user();
    loop {
-      let Some(id) = STATE.with_borrow_mut(|state| {
-         let id = state.fetch.pop_front();
-         state.fetching = id.is_some();
-         id
-      }) else {
-         return;
-      };
-      let path = format!("/users/{id}/profile?with_mutual_guilds=false&with_mutual_friends=false");
-      let (status, body) = match get(path).await {
-         Ok(response) => (response.status, Value::parse(&response.body)),
-         Err(_) => (0, None),
-      };
-      if status == 429 {
-         let after = body
-            .and_then(|body| body.get("retry_after"))
-            .and_then(|after| after.number())
-            .unwrap_or(1.0);
-         STATE.with_borrow_mut(|state| state.fetch.push_front(id));
-         #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "clamped to Discord's retry window"
-         )]
-         sleep((after.clamp(0.5, 60.0) * 1000.0) as u32).await;
+      if current_user() != account { sync_account(); return; }
+      let Some((id, guild)) = STATE.with_borrow_mut(|state| {
+         let item = state.fetch.pop_front();
+         state.fetching = item.is_some();
+         item
+      }) else { return; };
+      if STATE.with_borrow(|state| now() < state.retry_at) {
+         STATE.with_borrow_mut(|state| state.settle(id, None));
          continue;
       }
-      let user = body
-         .filter(|_| status == 200)
-         .and_then(|body| body.get("user"));
+      let mut result = Lookup::Missing;
+      if let Some(guild) = guild {
+         result = lookup(format!("/guilds/{guild}/members/{id}")).await;
+      }
+      if current_user() != account { sync_account(); return; }
+      if matches!(result, Lookup::Missing) {
+         let guild = guild.map(|g| format!("&guild_id={g}")).unwrap_or_default();
+         result = lookup(format!("/users/{id}/profile?with_mutual_guilds=false&with_mutual_friends=false{guild}")).await;
+      }
+      if current_user() != account { sync_account(); return; }
       STATE.with_borrow_mut(|state| {
-         if state.learn(user).is_none() {
-            state.miss(id);
+         match result {
+            Lookup::User(user) if id_of(&user, "id") == Some(id) => {
+               if state.learn(Some(user)).is_none() { state.miss(id); }
+            },
+            Lookup::RateLimited(ms) => {
+               state.retry_at = now().saturating_add(ms);
+               state.settle(id, None);
+            },
+            _ => state.miss(id),
          }
       });
    }
@@ -377,7 +402,7 @@ struct ValidUser;
 #[sunbird_sdk::plugin(
    grants: [rewrite, discord_write],
    description: "Fixes mentions of people Phoenix hasn't loaded showing up as @unknown-user",
-   version: "1.0.0",
+   version: "1.1.0",
    author: "yuax",
    tags: Hook,
 )]
@@ -406,11 +431,12 @@ impl Plugin for ValidUser {
    }
 
    fn rewrite(_tag: Hook, payload: &Payload) -> rewrite_handler::Verdict {
-      STATE.with_borrow_mut(|state| state.watch(&payload.json()));
+      if sync_account() { STATE.with_borrow_mut(|state| state.watch(&payload.json(), payload.guild())); }
       rewrite_handler::Verdict::Keep
    }
 
    async fn gateway_event(tag: Hook, payload: &Payload) {
+      if !sync_account() { return; }
       let json = payload.json();
       let Some(channel) = id_of(&json, "channel_id") else {
          return;
@@ -438,10 +464,18 @@ impl Plugin for ValidUser {
       status: u16,
       body: &Body,
    ) -> Option<Response> {
-      if status != 200 {
+      if status != 200 || !sync_account() {
          return None;
       }
       let list = body.json()?.items();
+      let account = current_user();
+      let mut guild = _request.guild.or_else(|| list.iter().find_map(|m| id_of(m, "guild_id")));
+      if guild.is_none() && list.iter().any(|m| !items(m.get("embeds")).is_empty())
+         && let Some(channel) = _request.channel.or_else(|| list.first().and_then(|m| id_of(m, "channel_id")))
+      {
+         guild = guild_for(channel).await;
+      }
+      if current_user() != account { sync_account(); return None; }
       STATE.with_borrow_mut(|state| {
          // Authors go first, since a message often mentions someone who wrote
          // further up the same page.
@@ -449,7 +483,7 @@ impl Plugin for ValidUser {
             state.learn(message.get("author"));
          }
          for message in &list {
-            state.watch(message);
+            state.watch(message, guild);
          }
       });
       None
@@ -459,18 +493,22 @@ impl Plugin for ValidUser {
       if tag != Hook::Lookup {
          return;
       }
+      if !sync_account() { return; }
+      let account = current_user();
       let ids = STATE.with_borrow_mut(|state| std::mem::take(&mut state.batch));
+      if ids.is_empty() { return; }
       let rows = cached(&ids).await;
+      if current_user() != account { sync_account(); return; }
       let start = STATE.with_borrow_mut(|state| {
          for text in rows {
             state.learn(Value::parse(&text));
          }
          for id in ids {
-            match state.pending.get(&id) {
-               Some(true) => state.fetch.push_back(id),
+            match state.pending.get(&id).copied() {
+               Some((true, guild)) => state.fetch.push_back((id, guild)),
                // Unasked ids give up without a miss, so a message that may ask
                // still can.
-               Some(false) => state.settle(id, None),
+               Some((false, _)) => state.settle(id, None),
                None => {},
             }
          }

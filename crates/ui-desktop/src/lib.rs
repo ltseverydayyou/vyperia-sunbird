@@ -10,6 +10,7 @@
 #[cfg(target_os = "linux")] mod linux;
 #[cfg(target_os = "macos")] mod macos;
 #[cfg(windows)] mod devtools;
+#[cfg(windows)] mod notifications;
 #[cfg(windows)] mod webview;
 #[cfg(windows)] mod windows;
 
@@ -346,8 +347,25 @@ pub fn toast(message: &str) {
    }
 }
 
+/// Routes background notifications through the registered Windows toast host.
+#[must_use]
+pub fn notify_background(title: &str, body: Option<&str>) -> bool {
+   #[cfg(windows)]
+   {
+      if !notifications::foreground() {
+         return notifications::show(title, body.unwrap_or_default());
+      }
+   }
+   #[cfg(not(windows))]
+   let _ = (title, body);
+   false
+}
+
 /// Shows a titled desktop notification.
 pub fn notify(title: &str, body: Option<&str>) {
+   if notify_background(title, body) {
+      return;
+   }
    match body {
       Some(body) if !body.is_empty() => {
          log::info!("[notify] {title}: {body}");

@@ -2,7 +2,7 @@ use std::{cell::{Cell, RefCell}, collections::BTreeMap};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use exports::sunbird::plugin::ui_handler::Event;
-use sunbird::plugin::{discord, host, storage, types::{Icon, Place}, ui::{self, Align, Button, ButtonStyle, Choice, Component, Input, InputStyle, Mounted, Node, Shortcut, Space, Stack, Text, TextStyle, Scroll, Panel, PanelButton, UserPanel}};
+use sunbird::plugin::{discord, host, storage, types::{Icon, Place}, ui::{self, Align, Button, ButtonStyle, Choice, Component, Image, Input, InputStyle, Mounted, Node, Shortcut, Space, Stack, Text, TextStyle, Scroll, Panel, PanelButton, UserPanel}};
 use sunbird_sdk::Slot;
 
 const PIN: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 3 5 5-4 2-3 5-5 1-3-3 1-5 5-3 2-4z"/><path d="m9 15-6 6"/></svg>"#;
@@ -33,6 +33,10 @@ struct Pin {
     group: String,
     #[serde(default)]
     last: String,
+    #[serde(default)]
+    avatar: String,
+    #[serde(default)]
+    search: String,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -53,6 +57,7 @@ thread_local! {
     static BUSY: Cell<bool> = const { Cell::new(false) };
     static FORM: RefCell<Option<Form>> = const { RefCell::new(None) };
     static PAGE: RefCell<Option<Manager>> = const { RefCell::new(None) };
+    static PICKER: RefCell<Option<Picker>> = const { RefCell::new(None) };
     static NEXT: Cell<u32> = const { Cell::new(1000) };
     static SIDE_MOUNTS: RefCell<Vec<Mounted>> = const { RefCell::new(Vec::new()) };
     static SIDE_PANELS: RefCell<Vec<UserPanel>> = const { RefCell::new(Vec::new()) };
@@ -153,7 +158,23 @@ fn dm(v: &Value, uid: u64) -> Option<Pin> {
         if !names.is_empty(){name=clean(&names.join(", "));}
     }
     if name.is_empty(){name=if ty==3{"Group DM"}else{"Direct message"}.into();}
-    Some(Pin{id,name,group:String::new(),last:text(v,"last_message_id")})
+    let recipients=v.get("recipients").and_then(Value::as_array).into_iter().flatten().filter(|u|text(u,"id")!=uid.to_string()).collect::<Vec<_>>();
+    let search=recipients.iter().flat_map(|u|[text(u,"username"),text(u,"global_name"),text(u,"id")]).collect::<Vec<_>>().join(" ");
+    let avatar=if ty==3 {
+        let hash=text(v,"icon");
+        if hash.is_empty(){default_avatar(&id)}else{format!("https://cdn.discordapp.com/channel-icons/{id}/{hash}.png?size=64")}
+    } else if let Some(user)=recipients.first(){
+        let user_id=text(user,"id");let hash=text(user,"avatar");
+        if hash.is_empty(){
+            let disc=text(user,"discriminator").parse::<u64>().unwrap_or(0);
+            if disc==0{default_avatar(&user_id)}else{format!("https://cdn.discordapp.com/embed/avatars/{}.png",disc%5)}
+        }else{format!("https://cdn.discordapp.com/avatars/{user_id}/{hash}.png?size=64")}
+    }else{default_avatar(&id)};
+    Some(Pin{id,name,group:String::new(),last:text(v,"last_message_id"),avatar,search})
+}
+fn default_avatar(id:&str)->String{
+    let index=(id.parse::<u64>().unwrap_or_default()>>22)%6;
+    format!("https://cdn.discordapp.com/embed/avatars/{index}.png")
 }
 async fn get(path: &str) -> Result<Value,String> {
     let res=discord::get(path.to_owned()).await.map_err(|e| e.name().to_owned())?;
@@ -234,7 +255,9 @@ fn native_cards(s:&State,o:&Options)->Result<(),String>{
         let collapsed=s.styles.get(&g).is_some_and(|s|s.collapsed);
         let title=if g.is_empty(){"Uncategorized"}else{&g};
         let mark=if collapsed{"▸"}else{"▾"};
-        native_row_mount(&format!("g{}:{mark} {} ({})",if collapsed{1}else{0},title,pins.len()),false,SideAct::Toggle(g.clone()))?;
+        let color=s.styles.get(&g).and_then(|style|style.color);
+        let prefix=color.map(|rgb|format!("#{:06X}:",rgb&0xFFFFFF)).unwrap_or_default();
+        native_row_mount(&format!("g{}:{prefix}{mark} {} ({})",if collapsed{1}else{0},title,pins.len()),false,SideAct::Toggle(g.clone()))?;
         for p in pins{
             native_row_mount(&format!("p:{}",p.id),false,SideAct::Open(p.id.clone()))?;
         }
@@ -344,20 +367,113 @@ async fn list(uid:u64)->Result<Vec<Pin>,String>{
     Ok(rows)
 }
 fn recent(p:&Pin)->u64{p.last.parse().or_else(|_|p.id.parse()).unwrap_or(0)}
-async fn select_pin(title:&str, rows:&[Pin])->Option<usize>{
-    if rows.is_empty(){ui::toast("No conversations here");return None;}
-    let mut page=0usize;
-    loop{
-        let start=page*25;let end=(start+25).min(rows.len());
-        let mut labels=rows[start..end].iter().map(|p|format!("{} · {}",p.name,&p.id[p.id.len()-4..])).collect::<Vec<_>>();
-        let n=labels.len();if page>0{labels.push("Previous page".into());}if end<rows.len(){labels.push("Next page".into());}labels.push("Back".into());
-        let count=labels.len();let i=pick(title,labels).await?;
-        if i<n{return Some(start+i);}if i==count-1{return None;}if page>0&&i==n{page-=1;}else if end<rows.len(){page+=1;}else{return None;}
+const PICK_LIMIT:usize=60;
+struct Picker {
+    uid:u64,
+    rows:Vec<Pin>,
+    query:String,
+    page:usize,
+    root_tag:u32,
+    input_tag:u32,
+    prev_tag:u32,
+    next_tag:u32,
+    back_tag:u32,
+    count:Node,
+    list:Node,
+    children:Vec<Node>,
+    actions:BTreeMap<u32,usize>,
+    _mount:Mounted,
+}
+fn close_picker(){PICKER.set(None);}
+fn matches_pin(p:&Pin,query:&str)->bool{
+    let text=format!("{} {} {}",p.name,p.search,p.id).to_lowercase();
+    query.split_whitespace().all(|word|text.contains(word))
+}
+fn render_picker(p:&mut Picker)->Result<(),String>{
+    let query=p.query.to_lowercase();
+    let matches=p.rows.iter().enumerate().filter(|(_,r)|matches_pin(r,&query)).map(|(i,_)|i).collect::<Vec<_>>();
+    let pages=matches.len().div_ceil(PICK_LIMIT).max(1);
+    p.page=p.page.min(pages-1);
+    for node in p.children.drain(..){p.list.remove(&node);}
+    p.actions.clear();
+    let start=p.page*PICK_LIMIT;
+    let end=(start+PICK_LIMIT).min(matches.len());
+    p.count.update(&Component::Text(Text{value:format!("{} conversations / page {} of {}",matches.len(),p.page+1,pages),style:TextStyle::Muted,color:None}))?;
+    for &i in &matches[start..end]{
+        let pin=&p.rows[i];
+        let row=Node::create(next_tag(),&Component::Row(Stack{gap:Space::Sm,align:Align::Center,wrap:false}))?;
+        let url=if pin.avatar.is_empty(){default_avatar(&pin.id)}else{pin.avatar.clone()};
+        if let Ok(avatar)=Node::create(next_tag(),&Component::Image(Image{url,width:32,height:32})){row.insert(&avatar,None);}
+        let tag=next_tag();
+        let label=format!("{}  ·  {}",short(&pin.name,65),&pin.id[pin.id.len()-4..]);
+        let btn=Node::create(tag,&Component::Button(Button{label,icon:None,style:ButtonStyle::Ghost,active:false,disabled:false}))?;
+        row.insert(&btn,None);
+        p.list.insert(&row,None);
+        p.children.push(row);
+        p.actions.insert(tag,i);
     }
+    if matches.is_empty(){
+        let empty=Node::create(next_tag(),&Component::Text(Text{value:"No matching conversations".into(),style:TextStyle::Muted,color:None}))?;
+        p.list.insert(&empty,None);p.children.push(empty);
+    }
+    Ok(())
 }
 async fn pick_dm(uid:u64,s:&mut State)->Result<(),String>{
     let rows=list(uid).await?.into_iter().filter(|p|!s.pins.iter().any(|v|v.id==p.id)).collect::<Vec<_>>();
-    if let Some(i)=select_pin("Pin a DM",&rows).await{add(uid,s,rows[i].clone()).await?;}Ok(())
+    if host::current_user()!=Some(uid){return Err("Account changed".into());}
+    close_picker();
+    let root_tag=next_tag();let input_tag=next_tag();let prev_tag=next_tag();let next=next_tag();let back_tag=next_tag();
+    let root=Node::create(root_tag,&Component::Column(Stack{gap:Space::Md,align:Align::Stretch,wrap:false}))?;
+    let input=Node::create(input_tag,&Component::Input(Input{initial:String::new(),placeholder:"Search name, username or ID".into(),style:InputStyle::Search,multiline:false}))?;
+    root.insert(&input,None);
+    let count=Node::create(next_tag(),&Component::Text(Text{value:String::new(),style:TextStyle::Muted,color:None}))?;
+    root.insert(&count,None);
+    let scroll=Node::create(next_tag(),&Component::Scroll(Scroll{max_height:Some(420),columns:1}))?;
+    let list=stack(&scroll,false,Space::Xs)?;
+    root.insert(&scroll,None);
+    let footer=stack(&root,true,Space::Sm)?;
+    for (tag,label) in [(prev_tag,"Previous"),(next,"Next"),(back_tag,"Back")]{
+        footer.insert(&Node::create(tag,&Component::Button(Button{label:label.into(),icon:None,style:ButtonStyle::Secondary,active:false,disabled:false}))?,None);
+    }
+    let mount=ui::open_page("Pin a DM",&root).map_err(|e|e.name().to_owned())?;
+    let mut picker=Picker{uid,rows,query:String::new(),page:0,root_tag,input_tag,prev_tag,next_tag:next,back_tag,count,list,children:Vec::new(),actions:BTreeMap::new(),_mount:mount};
+    render_picker(&mut picker)?;
+    PICKER.set(Some(picker));
+    Ok(())
+}
+async fn picker_event(tag:u32,event:&Event)->Result<bool,String>{
+    enum Decision{Handled,Back,Pin(u64,Pin)}
+    let result=PICKER.with_borrow_mut(|slot|->Result<Option<Decision>,String>{
+        let Some(p)=slot.as_mut()else{return Ok(None)};
+        if host::current_user()!=Some(p.uid){return Ok(Some(Decision::Back));}
+        match event{
+            Event::Dismissed if tag==p.root_tag=>Ok(Some(Decision::Back)),
+            Event::Input(query)|Event::Submit(query) if tag==p.input_tag=>{
+                p.query=query.clone();p.page=0;render_picker(p)?;Ok(Some(Decision::Handled))
+            },
+            Event::Press if tag==p.back_tag=>Ok(Some(Decision::Back)),
+            Event::Press if tag==p.prev_tag||tag==p.next_tag=>{
+                if tag==p.prev_tag{p.page=p.page.saturating_sub(1)}else{p.page=p.page.saturating_add(1)}
+                render_picker(p)?;Ok(Some(Decision::Handled))
+            },
+            Event::Press=>Ok(p.actions.get(&tag).and_then(|i|p.rows.get(*i)).map(|pin|Decision::Pin(p.uid,pin.clone()))),
+            _=>Ok(None),
+        }
+    })?;
+    match result{
+        None=>Ok(false),
+        Some(Decision::Handled)=>Ok(true),
+        Some(Decision::Back)=>{close_picker();show_manager()?;Ok(true)},
+        Some(Decision::Pin(uid,pin))=>{
+            close_picker();
+            if BUSY.replace(true){return Ok(true);}
+            let mut s=load(uid);
+            let result=add(uid,&mut s,pin).await;
+            BUSY.set(false);
+            if !FORM.with_borrow(Option::is_some){show_manager()?;}
+            result?;Ok(true)
+        }
+    }
 }
 async fn edit(uid:u64,s:&mut State,id:&str)->Result<(),String>{
     let Some(i)=s.pins.iter().position(|p|p.id==id)else{return Ok(());};
@@ -492,21 +608,22 @@ async fn manager_action(tag:u32)->Result<bool,String>{
         Act::Close=>close_manager(),
         Act::Open(id)=>{if let Some(p)=s.pins.iter().find(|p|p.id==id){close_manager();open(p);}},
         Act::New=>category_form(uid,FormAction::Create)?,
-        Act::Add=>{close_manager();let result=pick_dm(uid,&mut s).await;if !FORM.with_borrow(Option::is_some){show_manager()?;}result?;},
+        Act::Add=>{close_manager();if let Err(err)=pick_dm(uid,&mut s).await{show_manager()?;return Err(err);}},
         Act::Edit(id)=>{close_manager();let result=edit(uid,&mut s,&id).await;if !FORM.with_borrow(Option::is_some){show_manager()?;}result?;},
         Act::Category(g)=>{close_manager();let result=custom(uid,g).await;if !FORM.with_borrow(Option::is_some){show_manager()?;}result?;},
-        Act::Refresh=>{let rows=list(uid).await?;for p in &mut s.pins{if let Some(v)=rows.iter().find(|v|v.id==p.id){p.name=v.name.clone();p.last=v.last.clone();}}save(uid,&s)?;show_filtered(filter)?;},
+        Act::Refresh=>{let rows=list(uid).await?;for p in &mut s.pins{if let Some(v)=rows.iter().find(|v|v.id==p.id){p.name=v.name.clone();p.last=v.last.clone();p.avatar=v.avatar.clone();p.search=v.search.clone();}}save(uid,&s)?;show_filtered(filter)?;},
         Act::Reset=>{close_manager();if confirm("Unpin all DMs?","Only local shortcuts will be removed.","Unpin all").await{s.pins.clear();save(uid,&s)?;}show_manager()?;},
     }
     Ok(true)
 }
 struct PinDMs;
-#[sunbird_sdk::plugin(settings:Options,grants:[discord_read],description:"Native pinned DM buttons, categories and persistent conversation shortcuts for Phoenix",version:"2.3.0",author:"Vyperia (inspired by DevilBro)")]
+#[sunbird_sdk::plugin(settings:Options,grants:[discord_read],description:"Native pinned DM buttons, categories and persistent conversation shortcuts for Phoenix",version:"2.4.1",author:"Vyperia (inspired by DevilBro)")]
 impl Plugin for PinDMs {
     async fn init()->Result<(),String>{sync(Options::load());host::defer(900,0);Ok(())}
     async fn deferred(tag:u32,_id:u64){if tag==900{loop{host::sleep(4000).await;if SIDE_UID.get()!=host::current_user(){refresh_sidebar();}}}}
     async fn setting_changed(_key:OptionsKey,o:Options){sync(o);}
     async fn ui_event(tag:u32,event:Event,place:Place){
+        match picker_event(tag,&event).await{Ok(true)=>return,Err(e)=>{ui::toast(&format!("PinDMs: {e}"));return},Ok(false)=>{}}
         match (tag,&event){
             (100,Event::Dismissed)|(105,Event::Press)=>{close_form();if let Err(e)=show_manager(){ui::toast(&e);}return;},
             (103,Event::Input(v))=>{FORM.with_borrow_mut(|f|{if let Some(f)=f{f.name=v.clone();}});return;},

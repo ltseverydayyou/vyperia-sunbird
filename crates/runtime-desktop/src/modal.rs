@@ -1168,6 +1168,12 @@ static MODAL_PRESS_VTBL: RcFnVtbl = RcFnVtbl::zst(modal_press as *const c_void);
 pub const PHASE_BUBBLE: u8 = 0;
 pub const PHASE_CAPTURE: u8 = 1;
 
+pub unsafe fn stop_mouse_propagation(app: *mut u8) {
+   if !app.is_null() && let Some(sym) = DISMISS_SYM.get() {
+      unsafe { app.add(sym.propagate_event).write(0) };
+   }
+}
+
 /// Closes the open modal when mana's dismiss stack picks it, on Escape.
 ///
 /// Rust ABI like [`scrim_press`]: `call(self, window, cx)`.

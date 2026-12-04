@@ -4,14 +4,19 @@ import { gap } from "./port-coverage.mjs";
 
 const js = Object.entries(load("ports.json"));
 const native = Object.entries(load("native-ports.json"));
-const ports = new Map([...js, ...native].map(([name, value]) => [value.upstream, { name, ...value }]));
+const ports = new Map();
+for (const [name, value] of [...js, ...native]) {
+  const group = ports.get(value.upstream) ?? [];
+  group.push({ name, ...value });
+  ports.set(value.upstream, group);
+}
 const notes = {
   clientTheme: "Applies the selected color to Phoenix's native theme palette.",
   copyStickerLinks: "Copies or opens PNG, GIF or Lottie links from the native message menu.",
   forceOwnerCrown: "Shows a crown in message headers using the server owner in Phoenix's cache.",
   friendsSince: "Shows the friendship date in the native profile actions.",
   imageLink: "Shows the original URL under image-only messages and offers to copy it.",
-  messageClickActions: "Double-click your own messages to edit and other messages to reply. Holding Backspace to delete needs a native click hook.",
+  messageClickActions: "Double-click to edit or reply after native child controls handle clicks. Separate Quick Delete port handles Backspace + click with permission checks.",
   mutualGroupDMs: "Lists mutual group DMs from the viewer's own channels and opens them through Phoenix.",
   previewMessage: "Previews the native composer draft or command text privately. Attachments and native Markdown preview need additional renderer support.",
   roleColorEverywhere: "Colors message text from the highest cached member role. Other role-color surfaces need their own Phoenix hooks.",
@@ -53,7 +58,7 @@ const notes = {
   voiceDownload: "Opens a voice attachment from the message menu.",
 };
 
-if (ports.size !== js.length + native.length || js.some(([, port]) => !notes[port.upstream])) {
+if (js.some(([, port]) => !notes[port.upstream])) {
   throw new Error("Missing port coverage notes or duplicate Vencord IDs");
 }
 
@@ -61,8 +66,8 @@ const rows = [...upstream.values()].map(plugin => {
   const name = plugin.localOnly ? plugin.name : "[" + plugin.name + "](" + source(plugin) + ")";
   const port = ports.get(plugin.id);
   if (!port) return [name, ...gap(plugin)];
-  const detail = port.detail ?? notes[plugin.id];
-  return [name, "`vyperia-" + port.name + "`", detail];
+  const detail = port[0].detail ?? notes[plugin.id];
+  return [name, port.map(p => "`vyperia-" + p.name + "`").join(", "), detail];
 });
 const count = [...upstream.values()].filter(plugin => !plugin.localOnly).length;
 const lines = [

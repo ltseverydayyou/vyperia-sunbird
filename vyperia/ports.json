@@ -1,7 +1,7 @@
 {
   "platform-indicators": {
     "upstream": "platformIndicators",
-    "version": "0.2.0",
+    "version": "0.2.1",
     "replaces": "platform-indicators",
     "permissions": ["gateway", "discord", "http"]
   },
@@ -25,7 +25,8 @@
   "image-link": { "upstream": "imageLink" },
   "member-count": { "upstream": "memberCount", "replaces": "member-count", "permissions": ["discord-read"] },
   "message-latency": { "upstream": "messageLatency", "replaces": "message-latency" },
-  "message-click-actions": { "upstream": "messageClickActions" },
+  "message-click-actions": { "upstream": "messageClickActions", "version": "0.2.0" },
+  "quick-delete": { "upstream": "messageClickActions", "permissions": ["discord", "gateway"] },
   "message-link-embeds": { "upstream": "messageLinkEmbeds", "permissions": ["discord-read"] },
   "mutual-group-dms": { "upstream": "mutualGroupDMs", "permissions": ["discord-read"] },
   "no-pending-count": { "upstream": "noPendingCount", "replaces": "no-pending-count" },

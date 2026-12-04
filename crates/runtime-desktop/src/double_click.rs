@@ -1,6 +1,5 @@
 //! Double clicks on message rows, for `phoenix.ui.onEvent("rowDoubleTap")`.
-//! A handler that calls `ev.press(action)` turns the click into the right
-//! click that opens the row's menu, and the menu presses that item for it.
+//! Run row gestures after child controls have handled their mouse input.
 
 use std::{
    ffi::c_void,
@@ -40,11 +39,15 @@ use crate::{
 const CLICK_COUNT: usize = 0x8;
 const BUTTON: usize = 0x10;
 const LEFT: u8 = 2;
-const RIGHT: u8 = 3;
 const PRESS_WINDOW: Duration = Duration::from_secs(2);
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 static WASM_ACTIVE: AtomicBool = AtomicBool::new(false);
+static BACKSPACE_ACTIVE: AtomicBool = AtomicBool::new(false);
+
+pub fn set_backspace_active(active: bool) {
+   BACKSPACE_ACTIVE.store(active, Ordering::Release);
+}
 /// The message whose menu a double click pressed, and when: Discord builds a
 /// menu again on each frame it draws, so it stays empty for a moment after.
 static PRESSED: Mutex<Option<(u64, Instant)>> = Mutex::new(None);
@@ -90,8 +93,8 @@ pub fn set_wasm_active(active: bool) {
    WASM_ACTIVE.store(active, Ordering::Release);
 }
 
-fn active() -> bool {
-   ACTIVE.load(Ordering::Acquire) || WASM_ACTIVE.load(Ordering::Acquire)
+pub(crate) fn active() -> bool {
+   ACTIVE.load(Ordering::Acquire) || WASM_ACTIVE.load(Ordering::Acquire) || BACKSPACE_ACTIVE.load(Ordering::Acquire)
 }
 
 /// The menu item a wasm plugin picks for a double click on `message`.
@@ -228,9 +231,6 @@ pub mod pane {
          return;
       }
       let mut panes = PANES.lock().unwrap_or_else(PoisonError::into_inner);
-      if panes.contains_key(&message) {
-         return;
-      }
       let found = |frame: usize| -> Option<Handle> {
          // A checked read, since how far the frame reaches is not known.
          let bytes = phoenix_hook::x86::read_memory(frame, FRAME)?;
@@ -289,8 +289,7 @@ pub mod pane {
 }
 
 /// Rust ABI like the `Fn::call` slot it fills, see `modal::scrim_press`. The
-/// capture phase reaches this wrapper before the row's own bubble listener,
-/// which opens the menu on a right press.
+/// bubble phase lets the inline editor consume its own selection clicks first.
 unsafe fn row_press(
    data: *const u8,
    event: *mut u8,
@@ -300,7 +299,7 @@ unsafe fn row_press(
    app: *mut u8,
 ) {
    let _ = std::panic::catch_unwind(|| {
-      if phase != modal::PHASE_CAPTURE || !modal::hovered(hitbox, window) {
+      if phase != modal::PHASE_BUBBLE || !active() || !modal::hovered(hitbox, window) {
          return;
       }
       // SAFETY: GPUI passes the live `MouseDownEvent`.
@@ -310,10 +309,17 @@ unsafe fn row_press(
             event.add(BUTTON).read(),
          )
       };
-      if count != 2 || button != LEFT {
+      if button != LEFT { return; }
+      let message = data as u64;
+      if Os::backspace_held() {
+         if count == 1 && BACKSPACE_ACTIVE.load(Ordering::Acquire)
+            && phoenix_runtime::engine().is_some_and(|engine| crate::js::ui::backspace_click(&engine, message))
+         {
+            unsafe { modal::stop_mouse_propagation(app) };
+         }
          return;
       }
-      let message = data as u64;
+      if count != 2 { return; }
       let modifiers = Os::tap_modifiers();
       let Some(item) = phoenix_runtime::engine()
          .and_then(|engine| crate::js::ui::double_tap(&engine, message))
@@ -321,21 +327,10 @@ unsafe fn row_press(
       else {
          return;
       };
-      // Reply is a store command; edit mode only lives in the chat pane.
-      if item == "reply" && crate::client_commands::reply(message) {
-         return;
+      if (item == "reply" && crate::client_commands::reply(message))
+         || pane::run(&item, message, window, app)
+      {
+         unsafe { modal::stop_mouse_propagation(app) };
       }
-      if pane::run(&item, message, window, app) {
-         return;
-      }
-      *PENDING.lock().unwrap_or_else(PoisonError::into_inner) = Some(Pending {
-         message,
-         item,
-         at: Instant::now(),
-         window: window as usize,
-         app: app as usize,
-      });
-      // SAFETY: the event GPUI hands every listener in turn, on this stack.
-      unsafe { event.add(BUTTON).write(RIGHT) };
    });
 }

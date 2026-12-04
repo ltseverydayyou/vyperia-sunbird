@@ -20,7 +20,7 @@ for (const [map, ext] of [[manifest.plugins, ".js"], [manifest.wasm_plugins, ".w
   for (const [name, crc] of Object.entries(map)) {
     if (!/^[a-zA-Z0-9_.-]+$/.test(name) || name.includes("..")) throw new Error("Invalid asset name");
     if (crc32(readFileSync(join(src, "plugins", name + ext))) !== crc) throw new Error("CRC mismatch: " + name);
-    if (ext && name !== "PinDMs" && !names.has(name)) throw new Error("Unlisted plugin: " + name);
+    if (ext && !["PinDMs", "valid-user"].includes(name) && !names.has(name)) throw new Error("Unlisted plugin: " + name);
   }
 }
 const remote = "https://gitlab.com/ltseverydayyou/vyperia-sunbird.git";

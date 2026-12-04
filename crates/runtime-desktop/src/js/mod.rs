@@ -71,6 +71,7 @@ pub struct Desktop<'js> {
    pub sticker_pickers:  RefCell<Vec<(u64, String, Function<'js>)>>,
    /// `phoenix.ui.onEvent("rowDoubleTap")` handlers by id and plugin.
    pub double_taps:      RefCell<Vec<(u64, String, Function<'js>)>>,
+   pub backspace_clicks: RefCell<Vec<(u64, String, Function<'js>)>>,
    /// `phoenix.ui.addHeaderButton` handlers by id and plugin.
    pub header_buttons:   RefCell<Vec<(u64, String, Function<'js>)>>,
    /// `phoenix.ui.addComposerButton` presses by id and plugin.
@@ -178,6 +179,10 @@ pub fn unload(ctx: &Ctx<'_>, name: &str) {
    taps.retain(|(_, plugin, _)| plugin != name);
    double_click::set_active(!taps.is_empty());
    drop(taps);
+   let mut clicks = registry.backspace_clicks.borrow_mut();
+   clicks.retain(|(_, plugin, _)| plugin != name);
+   double_click::set_backspace_active(!clicks.is_empty());
+   drop(clicks);
 
    registry
       .header_buttons

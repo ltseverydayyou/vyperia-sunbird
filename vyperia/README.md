@@ -15,7 +15,7 @@ Start-Process $exe -ArgumentList '--update-only' -Wait
 Start-Process (Join-Path $env:LOCALAPPDATA 'Vyperia Sunbird\sunbird.exe')
 ```
 
-To use the ports with an existing Sunbird launcher, extract the plugin pack from the release. Run `install-windows.ps1` to copy the pack, or choose **Settings → Sunbird → Install from file** for a single `dist/vyperia-*.js` or `dist/vyperia-*.wasm` bundle. Reopen Phoenix if it was running during the copy. Enable the plugins you want in **Settings → Sunbird**. If an equivalent stock plugin is already installed, turn it off before enabling the Vyperia port.
+To use the ports with an existing Sunbird launcher, extract the plugin pack from the release. Run `install-windows.ps1` to copy the pack, or choose **Settings → Sunbird → Install from file** for a single `dist/vyperia-*.js` or `dist/vyperia-*.wasm` bundle. Reopen Phoenix if it was running during the copy. Enable the plugins you want in **Settings → Sunbird**. If an equivalent stock plugin is already installed, turn it off before enabling the Vyperia port. Both stock and Vyperia ValidUser receive the embed-mention fix; enable only one.
 
 The [compatibility table](COMPATIBILITY.md) lists the ports, their stock replacements, and features that still need Phoenix support. The catalog includes native PinDMs for Windows Phoenix `0.1.0.2383` and ReviewDB in user profiles and server channel headers.
 

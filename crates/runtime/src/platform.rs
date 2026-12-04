@@ -492,6 +492,8 @@ pub trait Platform: Sync {
    /// Runs `sql` with `args` bound to its `?`s over the cache at `database`.
    fn query(&self, database: &Path, sql: &str, args: &[String]) -> Result<Rows, StoreError>;
 
+   fn cached_message(&self, _channel: Option<u64>, _id: u64) -> Option<String> { None }
+
    /// Sends `method path` with Phoenix's session headers and waits for the
    /// answer.
    fn discord(

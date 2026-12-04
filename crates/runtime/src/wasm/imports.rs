@@ -1527,7 +1527,18 @@ impl From<crate::store::Cell> for stores::Cell {
    }
 }
 
-impl stores::Host for Guest {}
+impl stores::Host for Guest {
+   fn cached_message(&mut self, channel: Option<u64>, id: u64) -> Option<Resource<Entity>> {
+      let raw = crate::platform()?.cached_message(channel, id)?;
+      let parsed = serde_json::from_str::<Json>(&raw).ok()?;
+      if snowflake(parsed.get("id")) != Some(id)
+         || channel.is_some_and(|channel| snowflake(parsed.get("channel_id")) != Some(channel))
+      {
+         return None;
+      }
+      self.give_one(Some(Lease::new(&Doc::shared(parsed), false).root()))
+   }
+}
 
 impl<T: Send> stores::HostWithStore<T> for HasSelf<Guest> {
    async fn sql(

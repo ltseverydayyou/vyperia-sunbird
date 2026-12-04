@@ -48,9 +48,10 @@ use sunbird::plugin::{
       SwitchSpec,
    },
    storage,
-   types::Snowflake,
+   stores::cached_message,
+   types::{Icon, Place, Snowflake},
    ui::{
-      Decorator,
+      Action, Button, ButtonStyle, Choice, Component, Decorator, MessageAction, Mounted, Node,
       Piece,
       Rendered,
       decorate,
@@ -150,6 +151,8 @@ enum Hook {
    MessagesGet,
    DeleteConfirm,
    Restore,
+   ClearChannel,
+   ClearHeader,
 }
 
 const RED: u32 = 0xFFF23F43;
@@ -212,6 +215,8 @@ thread_local! {
    static INTERCEPTORS: RefCell<Vec<sunbird::plugin::discord::Interceptor>> = const { RefCell::new(Vec::new()) };
    static HISTORY: RefCell<Option<Decorator>> = const { RefCell::new(None) };
    static DELETED: RefCell<Option<Decorator>> = const { RefCell::new(None) };
+   static CLEAR_ACTION: RefCell<Option<Action>> = const { RefCell::new(None) };
+   static CLEAR_HEADER: RefCell<Option<Mounted>> = const { RefCell::new(None) };
 }
 
 struct State {
@@ -223,7 +228,7 @@ impl State {
    fn slot(&mut self, id: u64) -> &mut Entry {
       if !self.seen.contains_key(&id)
          && self.seen.len() >= LIMIT
-         && let Some(oldest) = self.seen.keys().next().copied()
+         && let Some(oldest) = self.seen.iter().min_by_key(|(id, entry)| (entry.deleted_at.is_some() || !entry.changes.is_empty(), **id)).map(|(id, _)| *id)
       {
          self.seen.remove(&oldest);
       }
@@ -350,11 +355,12 @@ fn edited_timestamp(snapshot: &str) -> Option<String> {
 }
 
 fn remember(message: &Message) -> bool {
-   let (Some(id), Some(content), Some(snapshot)) =
-      (message.id(), message.content(), slim_json(message, None))
+   let (Some(id), Some(snapshot)) =
+      (message.id(), slim_json(message, None))
    else {
       return false;
    };
+   let content = message.content().unwrap_or_default();
    let user = message.author();
    let author = user.as_ref().and_then(|author| author.id());
    let options = Options::load();
@@ -364,7 +370,7 @@ fn remember(message: &Message) -> bool {
       }
       let entry = state.slot(id);
       if let Some(existing) = entry.message.as_deref()
-         && (existing == snapshot || edited_timestamp(existing) > edited_timestamp(&snapshot))
+         && (entry.deleted_at.is_some() || existing == snapshot || edited_timestamp(existing) > edited_timestamp(&snapshot))
       {
          return false;
       }
@@ -550,12 +556,6 @@ fn read_account() {
    bind(current_user());
 }
 
-fn ensure_account() {
-   if STATE.with_borrow(|state| state.account.is_none()) {
-      read_account();
-   }
-}
-
 fn clock(at: u64) -> String {
    let secs = at / 1000;
    let hour = (secs / 3600) % 24;
@@ -586,13 +586,25 @@ fn history_text(entry: &Entry) -> String {
       .join("\n")
 }
 
+fn seed(id: u64, channel: Option<u64>) {
+   if STATE.with_borrow(|state| state.seen.get(&id).is_some_and(|entry| entry.message.is_some())) {
+      return;
+   }
+   if let Some(message) = cached_message(channel, id)
+      && !ignored(&Options::load(), &message)
+   {
+      remember(&message);
+   }
+}
+
 fn mark_deleted(id: u64, channel: Option<u64>, guild: Option<u64>) -> bool {
+   seed(id, channel);
    let options = Options::load();
    let history = STATE.with_borrow_mut(|state| {
       let entry = state.seen.get_mut(&id)?;
       let channel = channel.or(entry.channel);
       let guild = guild.or(entry.guild);
-      if entry.author.is_none()
+      if entry.author.is_none() || entry.message.is_none()
          || own(&options, entry.author, state.account)
          || excluded(&options, entry.author, channel, guild, entry.bot)
       {
@@ -622,41 +634,48 @@ fn mark_deleted(id: u64, channel: Option<u64>, guild: Option<u64>) -> bool {
    true
 }
 
-fn clear_saved() {
-   let ids = STATE.with_borrow_mut(|state| {
-      let mut ids = Vec::new();
-      for (id, entry) in state.seen.iter() {
-         if has_history(entry) {
-            ids.push(*id);
-         }
-      }
-      for id in &ids {
-         state.seen.remove(id);
-      }
-      ids
-   });
-   for id in &ids {
-      HISTORY.with_borrow(|decorator| {
-         if let Some(decorator) = decorator.as_ref() {
-            decorator.invalidate(Some(*id));
-         }
-      });
-      DELETED.with_borrow(|decorator| {
-         if let Some(decorator) = decorator.as_ref() {
-            decorator.invalidate(Some(*id));
-         }
-      });
-   }
-   // `storage::delete` reports no disk failure, and `set` does.
-   if let Some(account) = STATE.with_borrow(|state| state.account)
-      && let Err(err) = storage::set(&format!("{SAVED}{account}"), "[]")
-   {
-      write(Level::Warn, &format!("clearing history: {err}"));
-      toast("Couldn't clear the saved history");
-      return;
-   }
-   toast("Cleared the saved history");
+fn channel_history(channel: u64) -> bool {
+   STATE.with_borrow(|state| state.seen.values().any(|entry| entry.channel == Some(channel) && has_history(entry)))
 }
+
+fn clear_history(channel: Option<u64>) {
+   let (ids, deleted) = STATE.with_borrow_mut(|state| {
+      let mut ids = Vec::new();
+      let mut deleted = Vec::new();
+      state.seen.retain(|id, entry| {
+         if !has_history(entry) || channel.is_some_and(|channel| entry.channel != Some(channel)) {
+            return true;
+         }
+         ids.push(*id);
+         if entry.deleted_at.is_some() {
+            if let Some(channel) = entry.channel { deleted.push((*id, channel, entry.guild)); }
+            return false;
+         }
+         entry.changes.clear();
+         true
+      });
+      (ids, deleted)
+   });
+   for (id, channel, guild) in deleted {
+      let json = if let Some(guild) = guild {
+         format!("{{\"id\":\"{id}\",\"channel_id\":\"{channel}\",\"guild_id\":\"{guild}\"}}")
+      } else {
+         format!("{{\"id\":\"{id}\",\"channel_id\":\"{channel}\"}}")
+      };
+      let _ = enqueue(Event::MessageDelete.name(), &json);
+   }
+   for id in &ids {
+      for decorator in [&HISTORY, &DELETED] {
+         decorator.with_borrow(|decorator| {
+            if let Some(decorator) = decorator.as_ref() { decorator.invalidate(Some(*id)); }
+         });
+      }
+   }
+   save();
+   toast(&format!("Cleared history for {} messages", ids.len()));
+}
+
+fn clear_saved() { clear_history(None); }
 
 fn query_pairs(request: &DiscordRequest) -> Vec<(String, String)> {
    request.query.clone()
@@ -755,7 +774,7 @@ struct MessageLogger;
 #[sunbird_sdk::plugin(
    grants: [rewrite, discord_write],
    description: "Keeps deleted messages and edit history",
-   version: "0.4.5",
+   version: "0.4.6",
    author: "amaanq",
    tags: Hook,
    settings: Options,
@@ -798,6 +817,20 @@ impl Plugin for MessageLogger {
       INTERCEPTORS.set(vec![messages_get, delete_confirm]);
       HOOKS.set(hooks);
 
+      let action = sunbird::plugin::ui::add_message_action(Hook::ClearChannel.into(), &MessageAction {
+         row: Choice { label: "Clear channel log".into(), icon: Some(Icon::Mana("Trash".into())), danger: false },
+         priority: 10,
+         conditional: true,
+         children: vec![],
+      })?;
+      CLEAR_ACTION.set(Some(action));
+      if let Ok(node) = Node::create(Hook::ClearHeader.into(), &Component::Button(Button {
+         label: "Clear message log".into(), icon: Some(Icon::Mana("Trash".into())),
+         style: ButtonStyle::Icon, active: false, disabled: false,
+      })) && let Ok(mount) = sunbird::plugin::ui::mount("header-actions", &node) {
+         CLEAR_HEADER.set(Some(mount));
+      }
+
       define_settings();
       read_account();
       Ok(())
@@ -805,7 +838,7 @@ impl Plugin for MessageLogger {
 
    fn rewrite(tag: Hook, payload: &Payload) -> exports::sunbird::plugin::rewrite_handler::Verdict {
       use exports::sunbird::plugin::rewrite_handler::Verdict;
-      ensure_account();
+      read_account();
       match tag {
          Hook::Create => {
             let Some(message) = payload.message() else {
@@ -826,9 +859,7 @@ impl Plugin for MessageLogger {
             let Some(channel) = message.channel() else {
                return Verdict::Keep;
             };
-            let Some(content) = message.content() else {
-               return Verdict::Keep;
-            };
+            seed(id, Some(channel));
             let options = Options::load();
             if ignored(&options, &message) {
                return Verdict::Keep;
@@ -847,9 +878,13 @@ impl Plugin for MessageLogger {
             }) {
                return Verdict::Keep;
             }
+            let Some(content) = message.content().or_else(|| old.as_ref().map(|entry| entry.content.clone())) else {
+               return Verdict::Keep;
+            };
+            let has_attachments = message.json().get("attachments").is_some();
             let at = now();
             let mut removed = Vec::new();
-            if let Some(old) = &old {
+            if has_attachments && let Some(old) = &old {
                let kept = message
                   .attachments()
                   .iter()
@@ -866,7 +901,7 @@ impl Plugin for MessageLogger {
                .map(|entry| entry.changes.clone())
                .unwrap_or_default();
             let known = changes.len();
-            if let Some(old) = &old
+            if options.keep_edits && let Some(old) = &old
                && old.content != content
             {
                changes.push(Change {
@@ -914,7 +949,7 @@ impl Plugin for MessageLogger {
             STATE.with_borrow_mut(|state| {
                let entry = state.slot(id);
                entry.content = content;
-               entry.attachments = message
+               if has_attachments { entry.attachments = message
                   .attachments()
                   .iter()
                   .filter_map(|attachment| {
@@ -923,7 +958,7 @@ impl Plugin for MessageLogger {
                         filename: attachment.filename().unwrap_or_default(),
                      })
                   })
-                  .collect();
+                  .collect(); }
                entry.channel = Some(channel);
                entry.guild = message.guild().or(entry.guild);
                entry.author = author;
@@ -985,7 +1020,7 @@ impl Plugin for MessageLogger {
             if marked > 0 {
                save();
             }
-            if remaining.is_empty() {
+            if marked > 0 && remaining.is_empty() {
                return Verdict::Drop;
             }
             if marked > 0 {
@@ -1006,6 +1041,7 @@ impl Plugin for MessageLogger {
 
    fn render(tag: Hook, id: Snowflake) -> Option<Rendered> {
       bind(current_user());
+      seed(id, None);
       let options = Options::load();
       let entry = STATE.with_borrow(|state| {
          state
@@ -1054,7 +1090,7 @@ impl Plugin for MessageLogger {
       status: u16,
       body: &Body,
    ) -> Option<Response> {
-      ensure_account();
+      read_account();
       match tag {
          Hook::MessagesGet => {
             if !(200..300).contains(&status) {
@@ -1110,9 +1146,10 @@ impl Plugin for MessageLogger {
             let parts = path.split('/').collect::<Vec<_>>();
             let channel_id = parts.get(2).and_then(|text| text.parse::<u64>().ok())?;
             let message_id = parts.get(4).and_then(|text| text.parse::<u64>().ok())?;
-            if parts.len() != 5 {
+            if parts.len() != 5 || parts[1] != "channels" || parts[3] != "messages" {
                return None;
             }
+            seed(message_id, Some(channel_id));
             let message = STATE.with_borrow(|state| state.seen.get(&message_id).cloned())?;
             if message.channel != Some(channel_id)
                || message.message.is_none()
@@ -1134,7 +1171,10 @@ impl Plugin for MessageLogger {
       if !matches!(tag, Hook::Restore) {
          return;
       }
+      let account = STATE.with_borrow(|state| state.account);
       sleep(RESTORE_DELAY_MS).await;
+      read_account();
+      if account.is_none() || STATE.with_borrow(|state| state.account) != account { return; }
       let options = Options::load();
       if !options.keep_deleted {
          return;
@@ -1142,7 +1182,7 @@ impl Plugin for MessageLogger {
       let Some(restored) = STATE
          .with_borrow(|state| {
             let entry = state.seen.get(&id)?;
-            (!excluded_entry(&options, entry, state.account))
+            (entry.deleted_at.is_some() && !excluded_entry(&options, entry, state.account))
                .then(|| entry.message.clone())
                .flatten()
          })
@@ -1182,10 +1222,41 @@ impl Plugin for MessageLogger {
       }
    }
 
+   fn action_visible(tag: Hook, message: &Message) -> bool {
+      tag == Hook::ClearChannel && message.channel().is_some_and(channel_history)
+   }
+
+   async fn message_action(tag: Hook, _child: Option<u32>, message: &Message) {
+      if tag == Hook::ClearChannel && let Some(channel) = message.channel() {
+         confirm_clear(channel).await;
+      }
+   }
+
+   async fn ui_event(tag: Hook, event: exports::sunbird::plugin::ui_handler::Event, place: Place) {
+      if tag == Hook::ClearHeader && matches!(event, exports::sunbird::plugin::ui_handler::Event::Press)
+         && let Some(channel) = place.channel.or_else(|| sunbird::plugin::ui::current_place().channel)
+      {
+         confirm_clear(channel).await;
+      }
+   }
+
    async fn setting_pressed(key: String) {
       if key == "clearSaved" {
          clear_saved();
       }
+   }
+}
+
+async fn confirm_clear(channel: u64) {
+   read_account();
+   let account = STATE.with(|s| s.borrow().account);
+   if !channel_history(channel) { toast("No logged edits or deletes in this channel"); return; }
+   if sunbird::plugin::ui::choose(Some("Clear message history?".into()), Some("Remove only the locally logged edits and deleted messages in this channel.".into()), vec![
+      Choice { label: "Clear history".into(), icon: None, danger: true },
+      Choice { label: "Cancel".into(), icon: None, danger: false },
+   ]).await == Some(0) {
+      read_account();
+      if STATE.with(|s| s.borrow().account) == account { clear_history(Some(channel)); }
    }
 }
 

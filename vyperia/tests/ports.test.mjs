@@ -136,6 +136,7 @@ test("platform icons survive incomplete presence updates and clear on offline", 
   });
   assert.equal(header.render({ userId: testUser }).text, "Desktop · Mobile");
   assert.equal(member.render({ userId: testUser }).icons[1].color, 0xfff0b232);
+  assert.match(member.render({ userId: testUser }).icons[1].svg, /viewBox="-400 -150 1800 1800"/);
   assert.deepEqual(host.updates, [
     ["addMemberDecoration", testUser], ["addMessageHeaderDecoration", testUser],
   ]);
@@ -466,4 +467,52 @@ test("local custom commands expand named arguments without returning public text
   const replies = [];
   assert.equal(command.execute('name="test user"', { reply: line => replies.push(line) }), undefined);
   assert.deepEqual(replies, ["Hello test user"]);
+});
+
+test("quick delete handles only authorized messages and rejects cross-account requests", async () => {
+  const mid = "456789012345678901";
+  const guild = "567890123456789012";
+  const role = "678901234567890123";
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  const fixture = (author, server = undefined) => ({
+    messageId: mid, channelId: channel, currentUserId: testUser,
+    message: { id: mid, channel_id: channel, author: { id: author }, guild_id: server },
+  });
+  const click = h => h.spec("viewEvent").fn;
+  let host = harness("quick-delete", {}, undefined, {
+    me: { id: testUser }, delete: () => ({ ok: true }),
+  });
+  assert.equal(click(host)(fixture(testUser)), true);
+  assert.equal(click(host)(fixture(testUser)), true);
+  await flush();
+  assert.equal(host.calls.filter(c => c[0] === "delete").length, 1);
+  assert.equal(click(host)(fixture(other)), false);
+  assert.equal(click(host)({ ...fixture(testUser), message: null }), false);
+  host.unload();
+  assert.equal(host.registrations.some(r => r.active), false);
+
+  const cache = (deny) => (query, key) => {
+    if (query.includes("FROM guilds")) return { owner_id: other, roles: [
+      { id: guild, permissions: "1024" },
+      { id: role, permissions: "8192" },
+    ] };
+    if (query.includes("FROM members")) return { roles: [role] };
+    if (query.includes("FROM channels")) return { type: 0 };
+    if (query.includes("FROM channel_overwrites")) return deny
+      ? [{ id: testUser, type: 1, allow: "0", deny: "8192" }] : [];
+  };
+  host = harness("quick-delete", {}, undefined, { me: { id: testUser }, cached: cache(false), delete: () => ({ ok: true }) });
+  assert.equal(click(host)(fixture(other, guild)), true);
+  await flush();
+  assert.equal(host.calls.filter(c => c[0] === "delete").length, 1);
+
+  host = harness("quick-delete", {}, undefined, { me: { id: testUser }, cached: cache(true), delete: () => ({ ok: true }) });
+  assert.equal(click(host)(fixture(other, guild)), true);
+  await flush();
+  assert.equal(host.calls.filter(c => c[0] === "delete").length, 0);
+
+  host = harness("quick-delete", {}, undefined, { me: { id: other }, delete: () => ({ ok: true }) });
+  assert.equal(click(host)(fixture(testUser)), true);
+  await flush();
+  assert.equal(host.calls.filter(c => c[0] === "delete").length, 0);
 });

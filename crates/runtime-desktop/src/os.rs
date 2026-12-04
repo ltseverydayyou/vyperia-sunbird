@@ -38,6 +38,8 @@ pub trait DesktopOs {
 
    /// Called on the UI thread before a double click reaches plugins.
    fn tap_modifiers() -> phoenix_runtime::TapModifiers;
+
+   fn backspace_held() -> bool { false }
 }
 
 #[cfg(target_os = "linux")] pub use linux::Linux as Os;
@@ -100,6 +102,9 @@ mod windows {
    pub struct Windows;
 
    impl DesktopOs for Windows {
+      fn backspace_held() -> bool {
+         unsafe { GetKeyState(0x08) < 0 && GetKeyState(0x10) >= 0 && GetKeyState(0x11) >= 0 && GetKeyState(0x12) >= 0 }
+      }
       fn tap_modifiers() -> phoenix_runtime::TapModifiers {
          // SAFETY: valid virtual keys, queried on the thread processing the
          // click.

@@ -16,5 +16,5 @@
   "translate": { "upstream": "translate", "component": "translate", "detail": "Native message menu translation and optional channel translation with Google or Kagi." },
   "typing-indicator": { "upstream": "typingIndicator", "component": "typing-indicator", "detail": "Shows typing activity on native channel rows in Windows Phoenix." },
   "unsuppress-embeds": { "upstream": "unsuppressEmbeds", "component": "unsuppress-embeds", "detail": "Provides the native Unsuppress Embeds message action." },
-  "valid-user": { "upstream": "validUser", "component": "valid-user", "detail": "Resolves unknown user mentions through Discord's profile data." }
+  "valid-user": { "upstream": "validUser", "component": "valid-user", "detail": "Resolves bot embed mentions with permitted member/profile lookups without adding real pings." }
 }
