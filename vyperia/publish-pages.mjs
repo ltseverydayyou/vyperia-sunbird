@@ -29,13 +29,22 @@ const git = (...args) => execFileSync("git", args, { cwd: tmp, encoding: "utf8",
 try {
   const branch = "catalog-pages";
   if (git("ls-remote", "--heads", remote, branch)) {
-    git("clone", "--depth", "1", "--single-branch", "--branch", branch, remote, ".");
+    git("-c", "core.autocrlf=false", "clone", "--depth", "1", "--single-branch", "--branch", branch, remote, ".");
   } else {
     git("init", "-b", branch);
     git("remote", "add", "origin", remote);
   }
+  git("config", "core.autocrlf", "false");
   const dest = join(tmp, "releases", version);
-  if (existsSync(dest)) throw new Error("Pages version already exists: " + version);
+  if (existsSync(dest)) {
+    if (readFileSync(join(tmp, "current"), "utf8").trim() !== version) throw new Error("Cannot replace a historical release: " + version);
+    for (const entry of readdirSync(src, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile())) {
+      const file = join(entry.parentPath, entry.name);
+      const target = join(dest, file.slice(src.length + 1));
+      if (!existsSync(target) || !readFileSync(file).equals(readFileSync(target))) throw new Error("Pages version already exists with different assets: " + version);
+    }
+    console.log("Pages branch already contains " + version);
+  } else {
   mkdirSync(dest, { recursive: true });
   cpSync(src, dest, { recursive: true });
   const discord = join(process.cwd(), "web", "discord.json");
@@ -61,6 +70,7 @@ try {
   git("commit", "-m", "pages: publish " + version);
   git("push", "origin", branch);
   console.log("Published Pages branch " + version + " (" + index.length + " listed plugins), commit " + git("rev-parse", "HEAD"));
+  }
 } finally {
   rmSync(tmp, { recursive: true, force: true });
 }

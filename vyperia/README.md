@@ -11,7 +11,8 @@ To migrate from a release-based Vyperia launcher, quit Phoenix and run the Pages
 ```powershell
 $exe = Join-Path $env:TEMP 'Vyperia-Sunbird.exe'
 Invoke-WebRequest 'https://vyperia-sunbird-cb9185.gitlab.io/plugins/sunbird-windows-x86_64.exe' -OutFile $exe
-Start-Process $exe
+Start-Process $exe -ArgumentList '--update-only' -Wait
+Start-Process (Join-Path $env:LOCALAPPDATA 'Vyperia Sunbird\sunbird.exe')
 ```
 
 To use the ports with an existing Sunbird launcher, extract the plugin pack from the release. Run `install-windows.ps1` to copy the pack, or choose **Settings → Sunbird → Install from file** for a single `dist/vyperia-*.js` or `dist/vyperia-*.wasm` bundle. Reopen Phoenix if it was running during the copy. Enable the plugins you want in **Settings → Sunbird**. If an equivalent stock plugin is already installed, turn it off before enabling the Vyperia port.
