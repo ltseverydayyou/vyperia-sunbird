@@ -48,6 +48,7 @@ pub mod fetch;
 pub mod gateway;
 pub mod highlight;
 pub mod installer;
+pub mod management;
 pub mod js;
 pub mod local;
 pub mod permissions;
@@ -160,6 +161,8 @@ pub enum Error {
    Fetch(#[from] fetch::FetchError),
    #[error("update Sunbird to {version} first, the site's plugins need it")]
    LoaderOutdated { version: String },
+   #[error("{name}: {message}")]
+   CatalogInstall { name: String, message: String },
 }
 
 pub struct State {
@@ -700,6 +703,16 @@ pub fn set_setting(plugin: &str, key: &str, value: Chosen) {
    }
 }
 
+pub fn reset_settings(plugin: &str) {
+   if let Some(host) = wasm_owner(plugin) {
+      host.reset_settings(plugin);
+      save_choices();
+   } else if let Some(mut engine) = engine() {
+      engine.reset_settings(plugin);
+   }
+   refresh_settings();
+}
+
 /// Runs a button setting's `onPress`.
 pub fn press(plugin: &str, key: &str) {
    if let Some(host) = wasm_owner(plugin) {
@@ -994,6 +1007,8 @@ pub fn start_hooked(
 
    let first_run = !state.choices_path().exists();
    platform.before_plugins(&state.home);
+   #[cfg(target_os = "android")]
+   update::recover_android_bundles(&state.home, &bundled);
    let (mut js, mut components) = (Vec::new(), BTreeMap::new());
    for Plugin { name, code } in bundled {
       match code {

@@ -171,11 +171,29 @@ pub fn switch_row(
       }
    }
    if let Some(track) = row.kids.get_mut(2).and_then(|wrap| wrap.kids.get_mut(0)) {
-      track.press = Some(toggle);
-      animate(track, &layouts.track_worklet, &layouts.track_off, on);
-      if let Some(knob) = track.kids.get_mut(0) {
-         animate(knob, &layouts.knob_worklet, &layouts.knob_off, on);
+      if cfg!(target_os = "android") {
+         if !on {
+            track.props = layouts.track_off.clone();
+            template_props(&mut track.props);
+         }
+         track.set(phoenix_ui_mobile::prop!("background"), Some(Value::I64(
+            if on { 0xFF58_65F2 } else { super::theme::template_color(0x3397_979F) }
+         )));
+         track.set(phoenix_ui_mobile::prop!("justify"), Some(text(if on { "end" } else { "start" })));
+         track.set(Prop::ROLE, Some(text("switch")));
+         track.set(phoenix_ui_mobile::prop!("accessibilityHidden"), Some(Value::Bool(false)));
+         track.set(Prop::ACCESSIBILITY_LABEL, Some(text(title)));
+         track.set(Prop::ACCESSIBILITY_CHECKED, Some(Value::Bool(on)));
+         if let Some(knob) = track.kids.get_mut(0) {
+            knob.set(phoenix_ui_mobile::prop!("translateX"), Some(Value::F64(0.0)));
+         }
+      } else {
+         animate(track, &layouts.track_worklet, &layouts.track_off, on);
+         if let Some(knob) = track.kids.get_mut(0) {
+            animate(knob, &layouts.knob_worklet, &layouts.knob_off, on);
+         }
       }
+      track.press = Some(toggle);
    }
    if icon.is_none() {
       row.kids.remove(0);

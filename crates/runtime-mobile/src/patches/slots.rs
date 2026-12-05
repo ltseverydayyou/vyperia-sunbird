@@ -6,6 +6,7 @@ use phoenix_ui_mobile::{
    Op,
    Prop,
    ViewKind,
+   get_prop,
    prop,
 };
 use phoenix_wire::Value;
@@ -34,9 +35,10 @@ impl Patches {
    pub fn drop_deleted(&mut self, deleted: &[i32]) -> Vec<i32> {
       let mut orphans = Vec::new();
       for id in deleted {
+         self.rail_layout.remove(id);
          let (gone, kept) = std::mem::take(&mut self.slots)
             .into_iter()
-            .partition::<Vec<_>, _>(|slot| slot.parent == *id);
+            .partition::<Vec<_>, _>(|slot| slot.parent == *id || (slot.kind == SlotKind::Target(Target::ServerRail) && slot.anchor == *id));
          self.slots = kept;
          self.grown.remove(id);
          for slot in gone {
@@ -88,12 +90,14 @@ impl Patches {
       let aid = self.mirror.accessibility_id(id)?.to_owned();
       let placement = target.place(&self.mirror, id, &aid, &self.seen)?;
       let before = placement.before.map_or(Before::End, Before::Node);
+      let anchor = if target == Target::ServerRail { self.mirror.enclosing_list(id)? } else { id };
       if let Some(slot) = self
          .slots
          .iter_mut()
          .find(|slot| slot.parent == placement.parent && slot.kind == SlotKind::Target(target))
       {
          slot.before = before;
+         slot.anchor = anchor;
          return None;
       }
       if target == Target::Member
@@ -112,7 +116,7 @@ impl Patches {
       }
       self.slots.push(Slot {
          kind: SlotKind::Target(target),
-         anchor: id,
+         anchor,
          parent: placement.parent,
          before,
          place: placement.place,
@@ -313,6 +317,7 @@ impl Patches {
          }
       }
       let mut ops = self.finish(out, touched, deletes);
+      if target == Target::ServerRail { ops.extend(self.reconcile_rail(&[])); }
       ops.append(&mut self.late);
       ops
    }
@@ -362,6 +367,58 @@ impl Patches {
          touched.insert(self.slots[index].parent);
       }
       self.finish(out, touched, deletes)
+   }
+
+   pub fn reconcile_rail(&mut self, native: &[Op]) -> Vec<Op> {
+      let mut out = Vec::new();
+      let count = self.contributions.iter().filter(|c| c.target == Target::ServerRail).count();
+      let rail = self.slots.iter().filter(|slot| slot.kind == SlotKind::Target(Target::ServerRail))
+         .filter_map(|slot| slot.roots.first().map(|root| (slot.anchor, *root)))
+         .collect::<std::collections::HashMap<_, _>>();
+      let mut changed = HashSet::new();
+      for op in native {
+         if let Op::Update { id, props } | Op::Create { id, props, .. } = op
+            && (rail.contains_key(id) || self.rail_layout.contains_key(id))
+            && (get_prop(props, Prop::PADDING).is_some() || get_prop(props, Prop::MARGIN).is_some())
+         {
+            changed.insert(*id);
+         }
+      }
+      let rect = |value: Option<&Value>| match value {
+         Some(Value::Rect(value)) => *value,
+         _ => [0.0; 4],
+      };
+      for (&list, &root) in &rail {
+         let Some(props) = self.mirror.list_layout(list) else { continue };
+         let native_padding = rect(get_prop(props, Prop::PADDING));
+         let native_margin = rect(get_prop(props, Prop::MARGIN));
+         let mut margin = native_margin;
+         let mut padding = native_padding;
+         let top = native_margin[1] + native_padding[1];
+         margin[1] = top + 48.0 * count as f32;
+         padding[1] = 0.0;
+         let desired = (root, margin, padding);
+         let previous = self.rail_layout.get(&list);
+         if previous.is_none_or(|(_, old_margin, old_padding)| *old_margin != margin || *old_padding != padding)
+            || changed.contains(&list) {
+            out.push(Op::Update { id: list, props: vec![(Prop::MARGIN, Value::Rect(margin)), (Prop::PADDING, Value::Rect(padding))] });
+         }
+         if previous != Some(&desired) || changed.contains(&list) {
+            out.push(Op::Update { id: root, props: vec![(Prop::MARGIN, Value::Rect([0.0, top, 0.0, 0.0]))] });
+            self.rail_layout.insert(list, desired);
+         }
+      }
+      let removed = self.rail_layout.keys().filter(|id| !rail.contains_key(id)).copied().collect::<Vec<_>>();
+      for id in removed {
+         self.rail_layout.remove(&id);
+         if let Some(props) = self.mirror.list_layout(id) {
+            out.push(Op::Update { id, props: vec![
+               (Prop::MARGIN, get_prop(props, Prop::MARGIN).cloned().unwrap_or(Value::Rect([0.0; 4]))),
+               (Prop::PADDING, get_prop(props, Prop::PADDING).cloned().unwrap_or(Value::Rect([0.0; 4]))),
+            ] });
+         }
+      }
+      out
    }
 
    fn finish(&self, mut out: Vec<Op>, touched: HashSet<i32>, deletes: Vec<i32>) -> Vec<Op> {

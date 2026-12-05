@@ -358,7 +358,7 @@ dependencies = [
 
 [[package]]
 name = "read-all"
-version = "1.1.0"
+version = "1.2.2"
 dependencies = [
  "sunbird-sdk",
 ]
@@ -559,7 +559,7 @@ dependencies = [
 
 [[package]]
 name = "typing-indicator"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "sunbird-sdk",
 ]

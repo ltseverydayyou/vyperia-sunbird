@@ -2,6 +2,7 @@
 
 use phoenix_runtime::{
    PluginInfo,
+   management::{PluginFilter, category, matches_query},
    update::Catalog,
 };
 use phoenix_ui_mobile::{
@@ -48,30 +49,40 @@ use crate::settings::{
    },
 };
 
-pub fn main_sections(plugins: &[PluginInfo]) -> Vec<Tree> {
-   let rows = if plugins.is_empty() {
-      vec![button_row("No plugins found", ICON_PLUGIN, None, false)]
-   } else {
-      plugins
-         .iter()
-         .enumerate()
-         .map(|(index, plugin)| {
-            let subtitle = plugin
-               .state
-               .error()
-               .map(|error| format!("Failed: {error}"))
-               .or_else(|| plugin.header.description.clone());
-            switch_row(
-               Some(ICON_PLUGIN),
-               &plugin.name,
-               subtitle.as_deref(),
-               plugin.state.is_on(),
-               Press::OpenPlugin(index),
-               Press::Toggle(index),
-            )
-         })
-         .collect()
-   };
+pub fn main_sections(plugins: &[PluginInfo], filter: PluginFilter, query: &str) -> Vec<Tree> {
+   let mut groups = std::collections::BTreeMap::<_, Vec<_>>::new();
+   for (index, plugin) in plugins.iter().enumerate() {
+      if !filter.keeps(plugin)
+         || !matches_query(&plugin.name, plugin.header.description.as_deref(), query)
+      {
+         continue;
+      }
+      let status = if let Some(error) = plugin.state.error() {
+         format!("Failed: {}", error.lines().next().unwrap_or(error))
+      } else if super::unsupported(&plugin.name) {
+         "Native features unavailable on this build".to_owned()
+      } else if plugin.state.is_on() {
+         "Enabled".to_owned()
+      } else {
+         "Disabled".to_owned()
+      };
+      groups.entry(category(&plugin.name)).or_default().push(switch_row(
+         Some(ICON_PLUGIN),
+         &plugin.name,
+         Some(&status),
+         plugin.state.is_on(),
+         Press::OpenPlugin(index),
+         Press::Toggle(index),
+      ));
+   }
+   let mut lists = groups.into_iter().map(|(title, rows)| section(title, rows)).collect::<Vec<_>>();
+   if lists.is_empty() {
+      lists.push(section("Plugins", vec![button_row("No matching plugins", ICON_PLUGIN, None, false)]));
+   }
+   let search = section("Plugins", vec![
+      text_field(Field::PluginSearch, Some("res://ic_mana_search"), "Search plugins", query, InputKind::Text),
+      button_row(&format!("Filter: {}", filter.label()), ICON_PLUGIN, Some(Press::FilterPlugins), true),
+   ]);
    let enabled = plugins.iter().filter(|plugin| plugin.state.is_on()).count();
    let actions = section("", vec![
       button_row(
@@ -85,8 +96,9 @@ pub fn main_sections(plugins: &[PluginInfo]) -> Vec<Tree> {
    ]);
    std::iter::once(actions)
       .chain(updates_section())
+      .chain(std::iter::once(search))
+      .chain(lists)
       .chain([
-         section("Plugins", rows),
          debug_section(),
          section("About", vec![
             value_row("Version", phoenix_runtime::update::VERSION),
@@ -268,20 +280,14 @@ fn discord_item() -> Option<Tree> {
    None
 }
 
-/// The site's plugins, each with a switch that installs or uninstalls it.
-fn listed_rows(plugins: &[PluginInfo]) -> Vec<Tree> {
+fn listed_rows(plugins: &[PluginInfo], query: &str) -> Vec<Tree> {
    let listed = match phoenix_runtime::update::catalog() {
       Catalog::Unfetched | Catalog::Loading => {
-         return vec![button_row(
-            "Loading the plugin list...",
-            ICON_PLUGIN,
-            None,
-            false,
-         )];
+         return vec![button_row("Loading catalog…", ICON_PLUGIN, None, false)];
       },
       Catalog::Failed(err) => {
          let mut line = log_line(&[(
-            format!("The plugin list did not load: {err}"),
+            format!("The platform catalog could not be loaded: {err}"),
             Color::Error.argb(),
          )]);
          line.set(Prop::FONT_FAMILY, None);
@@ -289,27 +295,19 @@ fn listed_rows(plugins: &[PluginInfo]) -> Vec<Tree> {
       },
       Catalog::Loaded(listed) => listed,
    };
-   listed
-      .iter()
-      .enumerate()
-      .map(|(index, plugin)| {
-         let on = plugins
-            .iter()
-            .any(|other| other.name == plugin.name && (other.installed || other.state.is_on()));
-         let subtitle = plugin.warning.as_ref().map_or_else(
-            || plugin.description.clone(),
-            |warning| format!("{} \u{26A0} {warning}", plugin.description),
-         );
-         switch_row(
-            Some(ICON_PLUGIN),
-            &plugin.name,
-            Some(&subtitle),
-            on,
-            Press::Listed(index),
-            Press::Listed(index),
-         )
+   let mut matches: Vec<_> = listed.iter().enumerate()
+      .filter(|(_, row)| matches_query(&row.name, Some(&row.description), query))
+      .map(|(index, row)| {
+         let existing = plugins.iter().position(|plugin| plugin.name == row.name);
+         let press = existing.map_or(Press::Listed(index), Press::OpenPlugin);
+         button_row(&row.name, if existing.is_some() { super::ICON_CHECK } else { ICON_PLUGIN },
+            Some(press), true)
       })
-      .collect()
+      .collect();
+   if matches.is_empty() {
+      matches.push(button_row("No matching catalog plugins", ICON_PLUGIN, None, false));
+   }
+   matches
 }
 
 fn debug_section() -> Tree {
@@ -341,9 +339,16 @@ fn debug_section() -> Tree {
    section("Debug", debug_rows)
 }
 
-pub fn install_sections(status: Option<&(String, i64)>, plugins: &[PluginInfo]) -> Vec<Tree> {
+pub fn install_sections(
+   status: Option<&(String, i64)>,
+   plugins: &[PluginInfo],
+   query: &str,
+) -> Vec<Tree> {
    let mut sections = vec![
-      section("From Sunbird", listed_rows(plugins)),
+      section("Catalog", vec![text_field(
+         Field::CatalogSearch, Some("res://ic_mana_search"), "Search catalog", query, InputKind::Text,
+      )]),
+      section("From Sunbird", listed_rows(plugins, query)),
       section("From a URL", vec![text_field(
          Field::Install,
          Some(ICON_PLUGIN),
@@ -352,7 +357,7 @@ pub fn install_sections(status: Option<&(String, i64)>, plugins: &[PluginInfo]) 
          InputKind::Text,
       )]),
       section("From a file", vec![button_row(
-         "Choose a .js file",
+         "Choose a .js or .wasm file",
          ICON_FILE,
          Some(Press::PickFile),
          false,

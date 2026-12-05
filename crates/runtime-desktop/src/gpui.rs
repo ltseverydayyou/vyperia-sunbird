@@ -26,6 +26,7 @@ use std::{
 use phoenix_runtime::{
    Chosen,
    Control,
+   management::{PluginFilter, category, matches_query},
    update::{
       self,
       Catalog,
@@ -406,13 +407,6 @@ pub fn selected_tab() -> Tab {
 
 pub fn select_tab(tab: Tab) {
    UI_STATE.lock().unwrap_or_else(PoisonError::into_inner).tab = tab;
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum PluginFilter {
-   All,
-   Enabled,
-   Disabled,
 }
 
 #[derive(Clone)]
@@ -2407,24 +2401,6 @@ const INFO_SVG: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 
                         3.8 A8.2 8.2 0 1 1 12 20.2 A8.2 8.2 0 1 1 12 3.8Z M10.9 10.5 H13.1 V17 \
                         H10.9Z M12 6.4 A1.35 1.35 0 1 0 12 9.1 A1.35 1.35 0 1 0 12 6.4Z\"/></svg>";
 
-impl PluginFilter {
-   const fn label(self) -> &'static str {
-      match self {
-         Self::All => "Show All",
-         Self::Enabled => "Show Enabled",
-         Self::Disabled => "Show Disabled",
-      }
-   }
-
-   const fn keeps(self, plugin: &phoenix_runtime::PluginInfo) -> bool {
-      match self {
-         Self::All => true,
-         Self::Enabled => plugin.state.is_on(),
-         Self::Disabled => !plugin.state.is_on(),
-      }
-   }
-}
-
 impl CatalogGroup {
    const fn label(group: Option<Self>) -> &'static str {
       match group {
@@ -2442,19 +2418,6 @@ impl CatalogGroup {
          DesktopCompat::MobileOnly | DesktopCompat::Unverified => Self::Other,
       }
    }
-}
-
-/// Whether every word of `query` is in `name` or `description`, ignoring case
-/// and the dashes in plugin names, so "message logger" and "messagelogger"
-/// both find `message-logger`.
-fn matches_query(name: &str, description: Option<&str>, query: &str) -> bool {
-   let fold = |text: &str| text.to_lowercase().replace(['-', '_'], " ");
-   let name = fold(name);
-   let compact = name.replace(' ', "");
-   let text = format!("{name} {}", description.map_or_else(String::new, fold));
-   fold(query)
-      .split_whitespace()
-      .all(|word| text.contains(word) || compact.contains(word))
 }
 
 /// "Filters", the search box and the dropdown with `actions` beside it, and
@@ -2641,11 +2604,7 @@ fn render_plugins_tab(
       BtnSize::Small,
       Action::ReloadAll,
    );
-   let filters = [
-      PluginFilter::All,
-      PluginFilter::Enabled,
-      PluginFilter::Disabled,
-   ];
+   let filters = PluginFilter::ALL;
    let dropdown = Dropdown {
       label:   ui.filter.label(),
       open:    ui.filter_open,
@@ -2682,7 +2641,11 @@ fn render_plugins_tab(
 /// A plugin's card: its name and description, the gear or info icon, and its
 /// switch.
 fn plugin_card(b: &Builder, plugin: &phoenix_runtime::PluginInfo) -> RawDiv {
-   let mut desc = plugin.header.description.clone().unwrap_or_default();
+   let mut desc = category(&plugin.name).to_owned();
+   if let Some(detail) = &plugin.header.description {
+      desc.push_str(" · ");
+      desc.push_str(detail);
+   }
    // The modal shows the whole error; a stack trace would stretch the card.
    if let Some(err) = plugin.state.error().and_then(|err| err.lines().next()) {
       if !desc.is_empty() {
@@ -2955,7 +2918,25 @@ fn plugin_page(name: &str) -> Option<PageModalSpec> {
       }));
    }
 
-   if plugin.state.is_on() && plugin.installed {
+   if phoenix_runtime::update::found().is_some_and(|update| update.plugins.contains(&plugin.name)) {
+      let owned = plugin.name.clone();
+      actions.push(page_button("Update Plugin", false, move || {
+         phoenix_runtime::update::apply_plugin(owned.clone());
+      }));
+   }
+   if !plugin.settings.is_empty() {
+      let owned = plugin.name.clone();
+      actions.push(page_button("Reset Settings", false, move || {
+         let owned = owned.clone();
+         std::thread::spawn(move || {
+            if phoenix_runtime::management::confirm_reset(&owned) {
+               phoenix_runtime::reset_settings(&owned);
+               refresh_plugin_page(&owned);
+            }
+         });
+      }));
+   }
+   if plugin.state.is_on() {
       let owned = plugin.name.clone();
       actions.push(page_button("Reload", false, move || {
          phoenix_runtime::reload(&owned);

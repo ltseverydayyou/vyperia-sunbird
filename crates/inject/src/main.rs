@@ -64,6 +64,8 @@ mod windows {
       ResultExt,
    };
 
+   use sha2::Digest;
+
    type Handle = *mut c_void;
 
    #[repr(C)]
@@ -651,7 +653,9 @@ mod windows {
          if auto
             && !self_updated
             && let Some(expected) = listed_crc(&manifest, LAUNCHER_ASSET)
-            && self_update(&site, &launcher, expected).unwrap_or(false)
+            && self_update(
+               &site, &launcher, expected, listed_sha(&manifest, LAUNCHER_ASSET)?.as_deref(),
+            ).unwrap_or(false)
          {
             return Ok(false);
          }
@@ -673,14 +677,19 @@ mod windows {
 
    /// Replaces `launcher` with the site's when its CRC-32 is not `expected`,
    /// and starts the new one with this one's arguments. True once it runs.
-   fn self_update(site: &str, launcher: &Path, expected: u32) -> misstep::Result<bool> {
-      if crc32fast::hash(&fs::read(launcher)?) == expected {
+   fn self_update(
+      site: &str,
+      launcher: &Path,
+      expected: u32,
+      sha: Option<&str>,
+   ) -> misstep::Result<bool> {
+      if is_launcher(&fs::read(launcher)?, expected, sha) {
          return Ok(false);
       }
       let fresh = launcher.with_file_name(format!("sunbird.exe.{}.new", std::process::id()));
       let url = format!("{site}/plugins/{LAUNCHER_ASSET}");
       let installed = crate::http::download(&url, &fresh, Duration::from_secs(60)).and_then(|()| {
-         if !is_launcher(&fs::read(&fresh)?, expected) {
+         if !is_launcher(&fs::read(&fresh)?, expected, sha) {
             misstep::bail!("the downloaded sunbird.exe is not the one version.json lists");
          }
          Ok(replace(launcher, &fresh)?)
@@ -697,8 +706,30 @@ mod windows {
    }
 
    /// Whether `bytes` are a PE image with CRC-32 `expected`.
-   fn is_launcher(bytes: &[u8], expected: u32) -> bool {
+   fn is_launcher(bytes: &[u8], expected: u32, sha: Option<&str>) -> bool {
       bytes.starts_with(b"MZ") && crc32fast::hash(bytes) == expected
+         && sha.is_none_or(|expected| digest_hex(bytes).eq_ignore_ascii_case(expected))
+   }
+
+   fn digest_hex(bytes: &[u8]) -> String {
+      use std::fmt::Write as _;
+
+      let mut hex = String::with_capacity(64);
+      for byte in sha2::Sha256::digest(bytes) {
+         let _ = write!(hex, "{byte:02x}");
+      }
+      hex
+   }
+
+   fn listed_sha(manifest: &str, asset: &str) -> misstep::Result<Option<String>> {
+      let manifest: serde_json::Value = serde_json::from_str(manifest)?;
+      let Some(hashes) = manifest.get("sha256") else {
+         return Ok(None);
+      };
+      let digest = hashes.get(asset).and_then(serde_json::Value::as_str)
+         .filter(|value| value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit()))
+         .with_context(|| format!("version.json has no SHA-256 for {asset}"))?;
+      Ok(Some(digest.to_owned()))
    }
 
    /// The CRC-32 `version.json` lists for `file`, in `launcher_crcs` or
@@ -769,11 +800,16 @@ mod windows {
    fn update(site: &str, manifest: &str, home: &Path, dll: &Path) -> misstep::Result<()> {
       let version = loader_version(manifest).context("version.json has no loader")?;
       let stamp = home.join("version.txt");
-      if dll.is_file() && fs::read_to_string(&stamp).is_ok_and(|have| have.trim() == version) {
-         return Ok(());
-      }
       let expected = listed_crc(manifest, LOADER_ASSET)
          .context("version.json lists no CRC-32 for the loader")?;
+      let sha = listed_sha(manifest, LOADER_ASSET)?;
+      if dll.is_file() && fs::read_to_string(&stamp).is_ok_and(|have| have.trim() == version)
+         && sha.as_deref().is_none_or(|sha| {
+            fs::read(dll).is_ok_and(|bytes| is_loader(&bytes, expected, Some(sha), version))
+         })
+      {
+         return Ok(());
+      }
       // Per process, so a second launch mid-download writes its own file.
       let fresh = home.join(format!("phoenix.dll.{}.new", std::process::id()));
       // Discord waits on this download. With a DLL to fall back on, a slow one
@@ -795,7 +831,7 @@ mod windows {
       // A captive portal, a wrong deploy or a cut-off transfer still writes
       // its body here, and Discord then can't load it and shows the access
       // gate with no error.
-      if !fs::read(&fresh).is_ok_and(|bytes| is_loader(&bytes, expected)) {
+      if !fs::read(&fresh).is_ok_and(|bytes| is_loader(&bytes, expected, sha.as_deref(), version)) {
          let _ = fs::remove_file(&fresh);
          misstep::bail!("the downloaded phoenix.dll doesn't match the one version.json lists");
       }
@@ -814,11 +850,10 @@ mod windows {
 
    /// Whether `bytes` are a PE image with CRC-32 `expected`, carrying the
    /// version marker every loader is built with (`crates/runtime/src/update.rs`).
-   fn is_loader(bytes: &[u8], expected: u32) -> bool {
-      is_launcher(bytes, expected)
-         && bytes
-            .windows(16)
-            .any(|window| window == b"phoenix-version:")
+   fn is_loader(bytes: &[u8], expected: u32, sha: Option<&str>, version: &str) -> bool {
+      let marker = format!("phoenix-version:{version};");
+      is_launcher(bytes, expected, sha)
+         && bytes.windows(marker.len()).any(|window| window == marker.as_bytes())
    }
 
    /// `"loader": "<version>"` from `version.json`.
@@ -918,9 +953,11 @@ mod windows {
          assert_eq!(crc32fast::hash(b"123456789"), 0xCBF4_3926);
          let exe = b"MZ\x90\0rest";
          let crc = crc32fast::hash(exe);
-         assert!(super::is_launcher(exe, crc));
-         assert!(!super::is_launcher(exe, crc ^ 1));
-         assert!(!super::is_launcher(b"<html>", crc32fast::hash(b"<html>")));
+         let digest = super::digest_hex(exe);
+         assert!(super::is_launcher(exe, crc, Some(&digest)));
+         assert!(!super::is_launcher(exe, crc, Some(&"0".repeat(64))));
+         assert!(!super::is_launcher(exe, crc ^ 1, None));
+         assert!(!super::is_launcher(b"<html>", crc32fast::hash(b"<html>"), None));
       }
 
       #[test]

@@ -50,6 +50,7 @@ pub struct Mirror {
    firsts:       HashMap<i32, i32>,
    /// Original `on` event list of each virtualized/row-gesture list.
    list_on:      HashMap<i32, Vec<Value>>,
+   list_layout:  HashMap<i32, Props>,
    /// The message box inputs and their text, newest last.
    composer:     Vec<(i32, String)>,
 }
@@ -106,6 +107,9 @@ impl Mirror {
          self.props.insert(id, props.clone());
       }
       let is_list = get_prop(props, FIRST).is_some();
+      if *kind == ViewKind::List {
+         self.list_layout.insert(id, props.iter().filter(|(key, _)| *key == Prop::PADDING || *key == Prop::MARGIN).cloned().collect());
+      }
       if let Some(Value::I32(first)) = get_prop(props, FIRST) {
          self.firsts.insert(id, *first);
       }
@@ -135,6 +139,13 @@ impl Mirror {
    }
 
    fn update(&mut self, id: i32, props: &Props, capture: bool) {
+      if let Some(layout) = self.list_layout.get_mut(&id) {
+         for (key, value) in props {
+            if *key == Prop::PADDING || *key == Prop::MARGIN {
+               set_prop(layout, *key, Some(value.clone()));
+            }
+         }
+      }
       if capture {
          let stored = self.props.entry(id).or_default();
          for (key, value) in props {
@@ -182,6 +193,7 @@ impl Mirror {
       self.navigators.retain(|nav| *nav != id);
       self.firsts.remove(&id);
       self.list_on.remove(&id);
+      self.list_layout.remove(&id);
       self.composer.retain(|(input, _)| *input != id);
    }
 
@@ -195,6 +207,11 @@ impl Mirror {
    #[must_use]
    pub fn is_row_list(&self, id: i32) -> bool {
       self.list_on.contains_key(&id) || self.firsts.contains_key(&id)
+   }
+
+   #[must_use]
+   pub fn list_layout(&self, id: i32) -> Option<&Props> {
+      self.list_layout.get(&id)
    }
 
    #[must_use]
@@ -488,6 +505,31 @@ mod tests {
       mirror.apply(&[Op::Delete { ids: vec![2] }], true);
       assert!(!mirror.exists(2));
       assert_eq!(mirror.composer(), None);
+   }
+
+   #[test]
+   fn tracks_native_list_layout_without_debug_capture() {
+      let mut mirror = Mirror::default();
+      mirror.apply(&[
+         Op::Create { id: 1, kind: ViewKind::Stack, props: vec![] },
+         Op::Create { id: 2, kind: ViewKind::List, props: vec![
+            (FIRST, Value::I32(3)),
+            (Prop::PADDING, Value::Rect([0.0, 49.0, 0.0, 88.0])),
+         ] },
+         Op::Create { id: 3, kind: ViewKind::View, props: vec![] },
+         Op::Create { id: 4, kind: ViewKind::View, props: vec![] },
+         Op::Children { id: 1, ids: vec![2] },
+         Op::Children { id: 2, ids: vec![3, 4] },
+      ], false);
+      assert_eq!(mirror.enclosing_list(3), Some(2));
+      assert_eq!(mirror.row(2, 3), Some(3));
+      assert_eq!(mirror.row(2, 4), Some(4));
+      assert_eq!(get_prop(mirror.list_layout(2).unwrap(), Prop::PADDING), Some(&Value::Rect([0.0, 49.0, 0.0, 88.0])));
+      mirror.apply(&[Op::Update { id: 2, props: vec![(Prop::MARGIN, Value::Rect([0.0, 4.0, 0.0, 0.0]))] }], false);
+      assert_eq!(get_prop(mirror.list_layout(2).unwrap(), Prop::MARGIN), Some(&Value::Rect([0.0, 4.0, 0.0, 0.0])));
+      assert_eq!(mirror.row(2, 3), Some(3));
+      mirror.apply(&[Op::Delete { ids: vec![2] }], false);
+      assert!(mirror.list_layout(2).is_none());
    }
 
    #[test]

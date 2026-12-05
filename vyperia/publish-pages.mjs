@@ -3,12 +3,14 @@ import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, 
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { crc32 } from "node:zlib";
+import { PLATFORMS, verifyPlatformFeed } from "./platform-feed.mjs";
 
 const [version, stage] = process.argv.slice(2);
 if (!/^\d+\.\d+\.\d+$/.test(version ?? "") || !stage) throw new Error("Usage: node vyperia/publish-pages.mjs <version> <stage>");
 const src = resolve(stage);
 const manifest = JSON.parse(readFileSync(join(src, "version.json")));
 const index = JSON.parse(readFileSync(join(src, "plugins/index.json")));
+for (const target of PLATFORMS) verifyPlatformFeed(join(src, "platforms", target), target, version);
 const names = new Set();
 for (const row of index) {
   if (!/^[a-zA-Z0-9_-]+$/.test(row.name) || names.has(row.name) || !row.description) throw new Error("Invalid index row: " + row.name);
@@ -57,6 +59,8 @@ try {
     - cp -R releases public/
     - cp -R "releases/$(cat current)/." public/
     - printf '<!doctype html><meta charset="utf-8"><title>Vyperia Sunbird</title><a href="plugins/index.json">Plugin catalog</a> | <a href="plugins/sunbird-windows-x86_64.exe">Windows launcher</a>' > public/index.html
+    - test -s public/platforms/windows-x86_64/version.json
+    - test -s public/platforms/android-arm64/version.json
     - test -s public/plugins/index.json
   pages: true
   artifacts:

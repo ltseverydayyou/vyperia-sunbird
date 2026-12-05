@@ -424,6 +424,7 @@ struct Patches {
    /// id).
    patched_lists:  HashMap<i32, HashSet<u64>>,
    slots:          Vec<Slot>,
+   rail_layout:    HashMap<i32, (i32, [f32; 4], [f32; 4])>,
    anchors:        HashMap<Target, HashSet<i32>>,
    handlers:       HashMap<i32, Handler>,
    results:        HashMap<(ContributionId, Place), Outcome>,

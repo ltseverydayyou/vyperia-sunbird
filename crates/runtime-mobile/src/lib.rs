@@ -5,6 +5,7 @@
 #![cfg(any(target_os = "android", target_os = "ios"))]
 
 mod bridge;
+mod commands;
 mod debug;
 mod discord;
 #[cfg(target_os = "android")] mod discord_update;
@@ -17,6 +18,7 @@ mod host;
 mod js;
 #[cfg(target_os = "android")] mod jvm;
 #[cfg(target_os = "android")] mod loader;
+#[cfg(target_os = "android")] mod notifications;
 mod patches;
 mod picker;
 mod settings;
@@ -151,6 +153,21 @@ impl Platform for Mobile {
       return phoenix_runtime::store::sqlite(database, sql, args);
    }
 
+   fn cached_message(&self, channel: Option<u64>, id: u64) -> Option<String> {
+      let files = phoenix_runtime::state()?.files_dir();
+      let account = phoenix_runtime::store::current_user(&files)?;
+      let db = files.join("store").join(account.to_string()).join("cache.sqlite");
+      let channel = channel.or_else(|| {
+         let raw = phoenix_runtime::store::meta(&db, "selected").ok()??;
+         let value: serde_json::Value = serde_json::from_str(&raw).ok()?;
+         let id = value.get("channel_id")?;
+         id.as_u64().or_else(|| id.as_str()?.parse().ok())
+      })?;
+      let rows = self.query(&db, "SELECT CAST(v AS TEXT) AS v FROM messages WHERE k = ?",
+         &[format!("{channel:020}:{id:020}")]).ok()?;
+      rows.first("v")?.text().map(str::to_owned)
+   }
+
    fn discord(
       &self,
       method: &str,
@@ -159,6 +176,10 @@ impl Platform for Mobile {
       body: Vec<u8>,
    ) -> Result<Response, DiscordError> {
       discord::send(method, path, headers, body)
+   }
+
+   fn command(&self, name: &str, request: &str) -> Result<String, DiscordError> {
+      commands::run(name, request)
    }
 
    fn authorize(&self, request: &Authorization) -> Result<String, DiscordError> {
@@ -271,6 +292,8 @@ impl Platform for Mobile {
       sticky: bool,
       _picture: Option<phoenix_runtime::BannerPicture<'_>>,
    ) {
+      #[cfg(target_os = "android")]
+      if notifications::background(title, body).is_some() { return; }
       patches::banners::show_banner(
          title.to_owned(),
          body.map(str::to_owned),
@@ -486,6 +509,18 @@ impl Platform for Mobile {
 
    fn unmount(&self, id: u64) {
       patches::wasm::unmount(id);
+   }
+
+   fn user_panels(&self) -> Result<(), UiRefusal> {
+      Ok(())
+   }
+
+   fn show_user_panel(&self, id: u64, panel: Option<&phoenix_runtime::PanelSpec>) {
+      patches::wasm::show_user_panel(id, panel);
+   }
+
+   fn remove_user_panel(&self, id: u64) {
+      patches::wasm::show_user_panel(id, None);
    }
 
    fn open_page(&self, id: u64, page: &PageSpec) -> Result<(), UiRefusal> {

@@ -231,6 +231,9 @@ impl Settings {
                _ => Vec::new(),
             };
             self.drafts.insert(field, draft);
+            if matches!(field, Field::PluginSearch | Field::CatalogSearch) {
+               return self.rerender_all(None);
+            }
             ops
          },
          Job::Log => self.log_ops(),
@@ -240,14 +243,17 @@ impl Settings {
             ops.extend(self.clear_ops(Field::Eval));
             ops
          },
-         Job::Submit(Field::Code(_))
+         Job::Submit(Field::Code(_) | Field::PluginSearch | Field::CatalogSearch)
          | Job::Press(
             Press::PickFile | Press::OpenSite | Press::Measure | Press::CheckUpdates,
          ) => Vec::new(),
          Job::Refresh
          | Job::Press(
-            Press::SaveCode(_)
+            Press::FilterPlugins
+            | Press::SaveCode(_)
             | Press::Reload(_)
+            | Press::UpdatePlugin(_)
+            | Press::ResetPlugin(_)
             | Press::ApplyUpdate
             | Press::Listed(_)
             | Press::StartDiscordUpdate,
@@ -297,12 +303,17 @@ impl Settings {
 
    fn render(&self, kind: PageKind) -> (String, Vec<Tree>) {
       match kind {
-         PageKind::Main => (TITLE.to_owned(), main_sections(&self.plugins)),
+         PageKind::Main => (
+            TITLE.to_owned(),
+            main_sections(&self.plugins, self.filter, self.query(Field::PluginSearch)),
+         ),
          PageKind::Console => ("Console".to_owned(), console_sections()),
          PageKind::Install => {
             (
                "Install plugin".to_owned(),
-               install_sections(self.install_status.as_ref(), &self.plugins),
+               install_sections(
+                  self.install_status.as_ref(), &self.plugins, self.query(Field::CatalogSearch)
+               ),
             )
          },
          PageKind::Code(index) => {
@@ -329,13 +340,8 @@ impl Settings {
       }
    }
 
-   fn build_sections(&mut self, sections: &mut [Tree], ops: &mut Vec<Op>) -> (Vec<i32>, Vec<i32>) {
-      let roots = sections
-         .iter_mut()
-         .map(|section| self.build(section, None, ops))
-         .collect();
-      let ids = sections.iter().flat_map(Tree::ids).collect();
-      (roots, ids)
+   fn query(&self, field: Field) -> &str {
+      self.drafts.get(&field).map_or("", String::as_str)
    }
 
    /// Rebuilds every open page. The switches `flipped` targets spring from
@@ -382,7 +388,25 @@ impl Settings {
                section.flip(press, false);
             }
          }
-         let (roots, ids) = self.build_sections(&mut sections, &mut ops);
+         let mut deleted = Vec::new();
+         let mut moved = false;
+         for (at, section) in sections.iter_mut().enumerate() {
+            if let Some(previous) = old.get(at).filter(|previous| same_shape(previous, section)) {
+               self.patch(previous, section, &mut ops);
+            } else {
+               moved = true;
+               if let Some(previous) = old.get(at) {
+                  deleted.extend(previous.ids());
+               }
+               self.build(section, None, &mut ops);
+            }
+         }
+         for previous in old.iter().skip(sections.len()) {
+            moved = true;
+            deleted.extend(previous.ids());
+         }
+         let roots = sections.iter().map(|section| section.id).collect();
+         let ids: Vec<_> = sections.iter().flat_map(Tree::ids).collect();
          let Some(page) = self
             .screen
             .as_mut()
@@ -395,12 +419,13 @@ impl Settings {
          let old = std::mem::replace(&mut page.sections, ids.clone());
          page.ids.retain(|id| !old.contains(id));
          page.ids.extend(ids);
-         ops.push(Op::Children {
-            id:  page.content,
-            ids: roots,
-         });
-         ops.push(Op::Delete { ids: old.clone() });
-         self.forget(&old);
+         if moved {
+            ops.push(Op::Children { id: page.content, ids: roots });
+         }
+         if !deleted.is_empty() {
+            self.forget(&deleted);
+            ops.push(Op::Delete { ids: deleted });
+         }
       }
       ops
    }

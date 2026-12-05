@@ -275,6 +275,7 @@ impl Patches {
       }
 
       let hidden_ops = self.reconcile_hidden();
+      let rail_ops = self.reconcile_rail(&ops);
       let slot_parents = self
          .slots
          .iter()
@@ -284,6 +285,7 @@ impl Patches {
          && extra_deletes.is_empty()
          && extra.is_empty()
          && hidden_ops.is_empty()
+         && rail_ops.is_empty()
          && patch_ops.is_empty()
          && list_updates.is_empty()
          && !restored
@@ -317,6 +319,7 @@ impl Patches {
          });
       }
       out.extend(hidden_ops);
+      out.extend(rail_ops);
       out.extend(extra);
       for pager in splice.left {
          out.extend(self.leave_tab(pager, None));

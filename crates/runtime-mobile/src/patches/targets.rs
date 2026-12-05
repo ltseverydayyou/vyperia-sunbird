@@ -38,6 +38,9 @@ const DEFAULT_ICON: &str = "res://ic_mana_puzzle_piece_plus";
 pub enum Target {
    /// The chat header, left of search.
    Header,
+   ServerRail,
+   VoiceDock,
+   ChannelEnd,
    /// The message box, left of the emoji button.
    Composer,
    /// Under a message's content.
@@ -60,8 +63,11 @@ pub enum Target {
 }
 
 impl Target {
-   pub const ALL: [Self; 10] = [
+   pub const ALL: [Self; 13] = [
       Self::Header,
+      Self::ServerRail,
+      Self::VoiceDock,
+      Self::ChannelEnd,
       Self::Composer,
       Self::Content,
       Self::Timestamp,
@@ -84,6 +90,10 @@ impl Target {
    pub fn matches(self, aid: &str) -> bool {
       match self {
          Self::Header => aid == aids::SEARCH_ENTRY,
+         Self::ServerRail => aid == aids::SERVER_RAIL_HOME,
+         Self::VoiceDock => aid == aids::VOICE_DOCK,
+         Self::ChannelEnd => aids::snowflake(aid, aids::CHANNEL_ROW_PREFIX).is_some()
+            || aids::snowflake(aid, aids::DM_ROW_PREFIX).is_some(),
          Self::Composer => aid == aids::COMPOSER_EXPRESSIONS,
          Self::Content => matches!(message_part(aid), Some((MessagePart::Content, _))),
          Self::Timestamp => matches!(message_part(aid), Some((MessagePart::Timestamp, _))),
@@ -106,6 +116,23 @@ impl Target {
                before: Some(id),
                place:  Place::Screen,
             })
+         },
+         Self::ServerRail => {
+            let list = mirror.enclosing_list(id)?;
+            let parent = mirror.parent(list)?;
+            if mirror.list_layout(list).is_none() || mirror.is_row_list(parent) {
+               return None;
+            }
+            Some(Placement { parent, before: None, place: Place::Screen })
+         },
+         Self::ChannelEnd => {
+            let channel = aids::snowflake(aid, aids::CHANNEL_ROW_PREFIX)
+               .or_else(|| aids::snowflake(aid, aids::DM_ROW_PREFIX))?;
+            let parent = channel_end_row(mirror, id)?;
+            Some(Placement { parent, before: None, place: Place::Channel(channel.to_owned()) })
+         },
+         Self::VoiceDock => {
+            Some(Placement { parent: id, before: None, place: Place::Screen })
          },
          Self::Content => {
             Some(Placement {
@@ -181,6 +208,7 @@ impl Target {
          self,
          Self::Content
             | Self::Timestamp
+            | Self::ChannelEnd
             | Self::Profile
             | Self::TabPage
             | Self::Member
@@ -203,6 +231,20 @@ impl Target {
    pub const fn decorates(self) -> bool {
       matches!(self, Self::Member | Self::Author)
    }
+}
+
+fn channel_end_row(mirror: &Mirror, mut id: i32) -> Option<i32> {
+   for _ in 0..4 {
+      let direction = mirror.props(id)
+         .and_then(|props| get_prop(props, prop!("direction")))
+         .and_then(Value::as_str);
+      if direction == Some("row") && mirror.kids(id).len() >= 2 {
+         return Some(id);
+      }
+      let [child] = mirror.kids(id) else { return None };
+      id = *child;
+   }
+   None
 }
 
 /// The name in member or DM row `id`, the first leaf of its name column,
@@ -530,6 +572,32 @@ impl Templates {
    ) -> Vec<Draft> {
       match target {
          Target::Header => Self::icon_buttons(self.header.as_ref(), contributions, place),
+         Target::ServerRail => {
+            if contributions.is_empty() {
+               return Vec::new();
+            }
+            let kids = contributions.iter().map(|contribution| Self::surface_label(
+               contribution,
+               Some(Handler::Press { contribution: contribution.id, place: place.clone(), dismiss: false }),
+            )).collect();
+            vec![Draft {
+               kind: ViewKind::View,
+               props: vec![
+                  (Prop::ACCESSIBILITY_ID, Value::Str("vyperia.server-rail-tools".to_owned())),
+                  (prop!("absolute"), Value::Bool(true)),
+                  (prop!("paddingBox"), Value::Bool(true)),
+                  (prop!("gravity"), Value::Str("top|start".to_owned())),
+                  (prop!("width"), Value::Str("fill".to_owned())),
+                  (Prop::HEIGHT, Value::F64(48.0 * contributions.len() as f64)),
+                  (prop!("direction"), Value::Str("column".to_owned())),
+                  (prop!("align"), Value::Str("center".to_owned())),
+                  (prop!("justify"), Value::Str("center".to_owned())),
+                  (prop!("background"), Value::I64(crate::settings::theme::template_color(0xFF1A_1A1E))),
+               ],
+               kids, press: None, src: None,
+            }]
+         },
+         Target::VoiceDock => contributions.iter().map(|contribution| Self::surface_label(contribution, None)).collect(),
          Target::Composer => Self::icon_buttons(self.composer.as_ref(), contributions, place),
          Target::Content | Target::Timestamp => {
             contributions
@@ -551,14 +619,14 @@ impl Templates {
                .collect()
          },
          Target::Action => self.action_group(contributions, place, outcome),
-         Target::Member | Target::Author => {
+         Target::ChannelEnd | Target::Member | Target::Author => {
             contributions
                .iter()
                .filter_map(|contribution| {
                   let Some(Outcome::Text(Some(rendered))) = outcome(contribution) else {
                      return None;
                   };
-                  decoration(&rendered, target == Target::Member)
+                  decoration(&rendered, target != Target::Author)
                })
                .collect()
          },
@@ -614,6 +682,52 @@ impl Templates {
                .collect()
          },
       }
+   }
+
+   fn surface_label(contribution: &Contribution, press: Option<Handler>) -> Draft {
+      use crate::settings::theme::Color;
+
+      let button = press.is_some();
+      let label = &contribution.label;
+      let mut caption = Draft {
+         kind: ViewKind::Text,
+         props: vec![
+            (Prop::TEXT, Value::Str(label.clone())),
+            (Prop::COLOR, Value::I64(Color::Text.argb())),
+            (Prop::FONT_SIZE, Value::F64(if button { 10.0 } else { 12.0 })),
+            (prop!("fontWeight"), Value::I32(600)),
+            (prop!("textAlign"), Value::Str("center".to_owned())),
+         ],
+         kids: Vec::new(),
+         press: None,
+         src: None,
+      };
+      let mut props = vec![
+         (Prop::ACCESSIBILITY_ID, Value::Str(format!(
+            "phoenix.{}.{}", contribution.plugin, contribution.id.0
+         ))),
+         (Prop::ACCESSIBILITY_LABEL, Value::Str(label.clone())),
+         (Prop::PADDING, Value::Rect([3.0, 4.0, 3.0, 4.0])),
+         (Prop::RADIUS, Value::F64(8.0)),
+      ];
+      if button {
+         caption.set(prop!("width"), Some(Value::Str("fill".to_owned())));
+         caption.set(prop!("includeFontPadding"), Some(Value::Bool(false)));
+         caption.set(prop!("textAlignVertical"), Some(Value::Str("center".to_owned())));
+         props.extend([
+            (Prop::HEIGHT, Value::F64(44.0)),
+            (prop!("width"), Value::F64(48.0)),
+            (Prop::MARGIN, Value::Rect([0.0, 2.0, 0.0, 2.0])),
+            (prop!("direction"), Value::Str("column".to_owned())),
+            (prop!("align"), Value::Str("center".to_owned())),
+            (prop!("exactHitArea"), Value::Bool(true)),
+            (prop!("background"), Value::I64(crate::settings::theme::template_color(0xFF24_2429))),
+            (prop!("justify"), Value::Str("center".to_owned())),
+            (Prop::ROLE, Value::Str("button".to_owned())),
+            (Prop::ON, Value::Arr(vec![Value::Str("press".to_owned())])),
+         ]);
+      }
+      Draft { kind: ViewKind::View, props, kids: vec![caption], press, src: None }
    }
 
    fn icon_buttons(

@@ -30,7 +30,7 @@ pub fn act(job: &Job) {
    match *job {
       Job::Log => LOG_QUEUED.store(false, Ordering::Relaxed),
       // The editor is multiline: Enter is a newline there, and Save saves.
-      Job::Submit(Field::Code(_))
+      Job::Submit(Field::Code(_) | Field::PluginSearch | Field::CatalogSearch)
       | Job::NavigateTo(_)
       | Job::Draft(..)
       | Job::Refresh
@@ -92,12 +92,38 @@ fn submit(field: Field) {
          };
          phoenix_runtime::set_setting(&plugin.name, &setting.key, value);
       },
-      Field::Eval | Field::Install | Field::Code(_) => {},
+      Field::Eval | Field::Install | Field::Code(_) | Field::PluginSearch | Field::CatalogSearch => {},
    }
 }
 
 fn press(pressed: Press) {
    match pressed {
+      Press::FilterPlugins => {
+         use phoenix_runtime::{ChoiceSpec, management::PluginFilter};
+
+         let options = PluginFilter::ALL.map(|filter| ChoiceSpec {
+            label: filter.label().to_owned(),
+            icon: None,
+            danger: false,
+         });
+         if let Some(platform) = phoenix_runtime::platform()
+            && let Ok(Some(index)) = platform.choose(Some("Filter plugins"), None, &options)
+            && let Some(&filter) = PluginFilter::ALL.get(index as usize)
+         {
+            settings().filter = filter;
+         }
+      },
+      Press::UpdatePlugin(index) => {
+         if let Some(plugin) = plugin(index) {
+            phoenix_runtime::update::apply_plugin(plugin.name);
+         }
+      },
+      Press::ResetPlugin(index) => {
+         let Some(plugin) = plugin(index) else { return };
+         if phoenix_runtime::management::confirm_reset(&plugin.name) {
+            phoenix_runtime::reset_settings(&plugin.name);
+         }
+      },
       Press::PickFile => crate::picker::pick(),
       // The editor starts from the plugin's code, kept as the field's draft.
       Press::EditCode(index) => {
@@ -121,6 +147,10 @@ fn press(pressed: Press) {
       },
       Press::Toggle(index) => {
          if let Some(plugin) = plugin(index) {
+            if !plugin.state.is_on() && super::unsupported(&plugin.name) {
+               let _ = crate::picker::toast("This plugin needs a native mobile port.");
+               return;
+            }
             phoenix_runtime::set_enabled(&plugin.name, !plugin.state.is_on());
          }
       },
@@ -198,8 +228,6 @@ fn check_updates() {
    std::thread::spawn(crate::discord_update::check);
 }
 
-/// Flips a listed plugin's switch. An absent plugin installs, an installed one
-/// uninstalls, and one bundled in the APK, which cannot go, turns on or off.
 fn listed(index: usize) {
    let Catalog::Loaded(listed) = phoenix_runtime::update::catalog() else {
       return;
@@ -207,33 +235,10 @@ fn listed(index: usize) {
    let Some(plugin) = listed.get(index) else {
       return;
    };
-   let present = settings()
-      .plugins
-      .iter()
-      .find(|other| other.name == plugin.name)
-      .cloned();
-   match present {
-      None => {
-         installed(
-            phoenix_runtime::update::install_listed(&plugin.name),
-            &plugin.name,
-         );
-      },
-      Some(info) if !info.installed => {
-         phoenix_runtime::set_enabled(&info.name, !info.state.is_on());
-      },
-      Some(info) => {
-         settings().install_status = Some(match phoenix_runtime::uninstall(&info.name) {
-            Ok(outcome) => {
-               (
-                  format!("{}.", uninstalled(&info.name, outcome)),
-                  Color::String.argb(),
-               )
-            },
-            Err(err) => (format!("Uninstall failed: {err}"), Color::Error.argb()),
-         });
-      },
+   if settings().plugins.iter().any(|other| other.name == plugin.name) {
+      return;
    }
+   installed(phoenix_runtime::update::install_listed(&plugin.name), &plugin.name);
 }
 
 fn uninstalled(name: &str, outcome: phoenix_runtime::Uninstalled) -> String {

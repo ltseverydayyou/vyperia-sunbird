@@ -695,6 +695,16 @@ impl Engine {
       }
    }
 
+   pub fn reset_settings(&mut self, plugin: &str) {
+      self.with(|ctx| {
+         if let Some(registry) = ctx.userdata::<Registry<'_>>() {
+            registry.chosen.borrow_mut().remove(plugin);
+         }
+      });
+      self.reload(plugin);
+      self.save_choices();
+   }
+
    pub fn save_choices(&self) {
       let (mut disabled, mut enabled) = (BTreeSet::new(), BTreeSet::new());
       for (name, loaded) in &self.plugins {

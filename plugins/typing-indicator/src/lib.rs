@@ -11,6 +11,7 @@ use sunbird::plugin::{
    host::{
       current_user,
       now,
+      running_on,
       sleep,
    },
    ui::{
@@ -92,8 +93,8 @@ struct TypingIndicator;
 
 #[sunbird_sdk::plugin(
    grants: [gateway],
-   description: "Shows a typing icon at the end of a channel's row in the channel list while someone types in it (Desktop Phoenix on Windows)",
-   version: "1.0.0",
+   description: "Shows a typing indicator in channel and DM rows while someone types",
+   version: "1.1.0",
    author: "mantikafasi",
 )]
 impl Plugin for TypingIndicator {
@@ -115,6 +116,7 @@ impl Plugin for TypingIndicator {
    }
 
    fn render(_tag: u32, id: u64) -> Option<Rendered> {
+      if SELF_ID.with_borrow(|id| *id) != current_user() { return None; }
       let typing = TYPING.with_borrow(|typing| typing.get(&id).cloned());
       let users = typing?;
       let now = now();
@@ -122,24 +124,34 @@ impl Plugin for TypingIndicator {
       if !active {
          return None;
       }
+      let mobile = matches!(running_on(), sunbird::plugin::types::Platform::Android | sunbird::plugin::types::Platform::Ios);
       Some(Rendered {
          pieces: vec![Piece {
-            text:  "...".to_owned(),
-            color: None,
-            icons: vec![Glyph {
+            text:  if mobile { "•••" } else { "..." }.to_owned(),
+            color: mobile.then_some(COLOR),
+            icons: if mobile { Vec::new() } else { vec![Glyph {
                art:   GlyphArt::Frames(Frames {
                   svgs:     dots(),
                   frame_ms: FRAME_MS,
                }),
                color: Some(COLOR),
                uri:   None,
-            }],
+            }] },
          }],
          tint:   None,
       })
    }
 
    async fn gateway_event(_tag: u32, payload: &Payload) {
+      let account = current_user();
+      if SELF_ID.with_borrow(|id| *id) != account {
+         SELF_ID.set(account);
+         TYPING.with_borrow_mut(HashMap::clear);
+         DECORATOR.with_borrow(|decorator| {
+            if let Some(decorator) = decorator { decorator.invalidate(None); }
+         });
+      }
+      if account.is_none() { return; }
       let event = payload.event();
       if event == Event::TypingStart.name() {
          let Some(channel_id) = payload.channel() else {

@@ -50,7 +50,7 @@ function harness(name, configured = {}, nativePresence, extra = {}) {
   const known = ["discord", "discord-read", "gateway", "http", "messages"];
   for (const perm of permissions) assert.ok(known.includes(perm), `Invalid permission ${perm}`);
   const api = {
-    platform: "windows",
+    platform: extra.platform ?? "windows",
     ...(permissions.includes("gateway") ? {
       gateway,
       stores: {
@@ -214,7 +214,7 @@ test("profiles and card badge responses retain original badges and avoid duplica
   const first = await hooks[0].fn(profile);
   assert.equal(first.body.badges.map(badge => badge.description ?? badge.id).join(","), "Desktop · Online (Platform Indicators),Embedded (Console or Game) · Idle (Platform Indicators),original");
   assert.match(first.body.badges[1].icon, /^phx_u_/);
-  assert.match(first.body.badges[1].simple_icon_url, /\/vyperia-windows\/0\.1\.3\/embedded-idle\.png$/);
+  assert.match(first.body.badges[1].simple_icon_url, /\/plugins\/platform-art\/embedded-idle\.png$/);
   assert.equal(first.body.unrelated, original.unrelated);
   const second = await hooks[0].fn({ ...profile, json: () => first.body });
   assert.equal(second.body.badges.length, 3);
@@ -515,4 +515,20 @@ test("quick delete handles only authorized messages and rejects cross-account re
   assert.equal(click(host)(fixture(testUser)), true);
   await flush();
   assert.equal(host.calls.filter(c => c[0] === "delete").length, 0);
+});
+
+test("mobile Quick Delete uses the native message menu", async () => {
+  const host = harness("quick-delete", {}, undefined, {
+    platform: "android", me: { id: testUser }, delete: () => ({ ok: true }),
+  });
+  const action = host.spec("addMessageAction");
+  assert.equal(action.label, "Quick Delete");
+  const message = { id: "456789012345678901", channel_id: channel, author: { id: testUser } };
+  const ctx = { message, currentUserId: testUser, channelId: channel };
+  assert.equal(action.visible(ctx), true);
+  assert.equal(action.visible({ ...ctx, message: { ...message, author: { id: other } } }), false);
+  action.onPress(ctx);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(host.calls.filter(c => c[0] === "delete").length, 1);
+  host.unload();
 });

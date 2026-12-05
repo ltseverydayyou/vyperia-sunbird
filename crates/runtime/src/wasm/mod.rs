@@ -813,6 +813,13 @@ impl Host {
       }
    }
 
+   pub fn reset_settings(&'static self, name: &str) {
+      if let Some(plugin) = self.plugin(name) {
+         lock(&plugin.shared.chosen).clear();
+         self.reload(name);
+      }
+   }
+
    pub fn set_setting(&self, name: &str, key: &str, value: Chosen) {
       let Some(plugin) = self.plugin(name) else {
          return;
@@ -892,6 +899,8 @@ impl Plugin {
       if matches!(*state, Lifecycle::Starting { token: now, .. } if now == token) {
          log::error!("[{}] {message}", self.shared.name);
          *state = Lifecycle::Failed(message);
+         drop(state);
+         crate::refresh_settings();
       }
    }
 
@@ -907,6 +916,7 @@ impl Plugin {
       if let Lifecycle::Running { session, .. } = old {
          session.close();
       }
+      crate::refresh_settings();
    }
 
    /// Restarts after a backoff when `session`, which trapped, still runs the
@@ -983,7 +993,7 @@ impl Plugin {
       PluginInfo {
          name: self.shared.name.clone(),
          state,
-         installed: true,
+         installed: crate::state().is_some_and(|state| state.plugins_dir().join(format!("{}.wasm", self.shared.name)).is_file()),
          header: self.header.clone(),
          settings: specs
             .iter()

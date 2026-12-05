@@ -8,6 +8,8 @@ version.workspace = true
 [target.'cfg(windows)'.dependencies]
 crc32fast = { workspace = true }
 misstep   = { workspace = true }
+serde_json = { workspace = true }
+sha2       = { default-features = false, version = "0.11" }
 
 [lints]
 workspace = true

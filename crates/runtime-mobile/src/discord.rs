@@ -353,7 +353,49 @@ pub fn send(
    headers: Vec<(String, String)>,
    body: Vec<u8>,
 ) -> Result<Response, DiscordError> {
-   let (url, merged) = session_request(path, headers)?;
+   let (url, headers) = session_request(path, headers)?;
+   send_prepared(method, path, url, headers, body)
+}
+
+pub fn ack_read_states(account: u64, body: Vec<u8>) -> Result<Response, DiscordError> {
+   const WHO: &str = "/users/@me";
+   const ACK: &str = "/read-states/ack-bulk";
+   let (url, headers) = session_request(WHO, Vec::new())?;
+   let base = url.strip_suffix(WHO).ok_or(DiscordError::NoSession)?;
+   let identity = send_prepared("GET", WHO, url.clone(), headers.clone(), Vec::new())?;
+   if identity.status == 429 {
+      return Ok(identity);
+   }
+   if identity.status != 200 {
+      return Err(DiscordError::Command {
+         name: "ack_guilds".to_owned(),
+         message: format!("Discord account verification returned HTTP {}", identity.status),
+      });
+   }
+   let who = serde_json::from_slice::<serde_json::Value>(&identity.body).ok();
+   if who.as_ref().and_then(|value| value.get("id")).and_then(|id| id.as_str())
+         .and_then(|id| id.parse::<u64>().ok()) != Some(account)
+      || phoenix_runtime::state()
+         .and_then(|state| phoenix_runtime::store::current_user(&state.files_dir())) != Some(account)
+   {
+      return Err(DiscordError::Command {
+         name: "ack_guilds".to_owned(),
+         message: "the active Discord account changed".to_owned(),
+      });
+   }
+   let mut headers = headers;
+   headers.retain(|(name, _)| !name.eq_ignore_ascii_case("content-type"));
+   headers.push(("content-type".to_owned(), "application/json".to_owned()));
+   send_prepared("POST", ACK, format!("{base}{ACK}"), headers, body)
+}
+
+fn send_prepared(
+   method: &str,
+   path: &str,
+   url: String,
+   merged: Vec<(String, String)>,
+   body: Vec<u8>,
+) -> Result<Response, DiscordError> {
    let keys = Numbers::get().ok_or(DiscordError::NoHostNames)?;
    let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
    let pairs = merged

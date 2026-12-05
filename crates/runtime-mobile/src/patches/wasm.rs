@@ -21,6 +21,7 @@ use phoenix_runtime::{
    Decoration,
    IconSpec,
    MountSlot,
+   PanelSpec,
    UiRefusal,
    WasmAction,
    WasmDecorator,
@@ -60,6 +61,7 @@ enum Owned {
    Decorator(u64),
    Action(u64),
    Button(u64),
+   Panel(u64),
    Tab(u64),
 }
 
@@ -129,7 +131,8 @@ const fn decorated(decoration: Decoration) -> Option<Target> {
       Decoration::MemberName => Some(Target::Member),
       Decoration::AuthorName => Some(Target::Author),
       Decoration::ProfileSection => Some(Target::Profile),
-      Decoration::ChannelStart | Decoration::ChannelEnd | Decoration::ServerTooltip => None,
+      Decoration::ChannelEnd => Some(Target::ChannelEnd),
+      Decoration::ChannelStart | Decoration::ServerTooltip => None,
    }
 }
 
@@ -168,6 +171,7 @@ pub fn redecorate(decorator: &WasmDecorator, item: Option<u64>) {
       ) => {
          update_user(id, &user.to_string());
       },
+      (Decoration::ChannelEnd, item) => update(id, item.map(|channel| Place::Channel(channel.to_string()))),
       (_, item) => update(id, item.map(|message| Place::Message(message.to_string()))),
    }
 }
@@ -241,7 +245,10 @@ pub fn mount_button(
    let target = match slot {
       MountSlot::ComposerActions => Target::Composer,
       MountSlot::HeaderActions => Target::Header,
-      MountSlot::ServerList | MountSlot::AccountActions | MountSlot::DmList | MountSlot::DmNative => return Err(UiRefusal::NotOnThisPlatform),
+      MountSlot::ServerList => Target::ServerRail,
+      MountSlot::AccountActions | MountSlot::DmList | MountSlot::DmNative => {
+         return Err(UiRefusal::NotOnThisPlatform);
+      },
    };
    stand_in(Owned::Button(id), Contribution {
       id: ContributionId::next(),
@@ -276,6 +283,31 @@ pub fn update_mounted(id: u64, button: &ButtonSpec) {
 
 pub fn unmount(id: u64) {
    take_down(Owned::Button(id));
+}
+
+pub fn show_user_panel(id: u64, panel: Option<&PanelSpec>) {
+   let owner = Owned::Panel(id);
+   let Some(panel) = panel else {
+      take_down(owner);
+      return;
+   };
+   let label = format!("{} · {}", panel.title, panel.subtitle);
+   let current = contributions().get(&owner).copied();
+   if let Some(current) = current {
+      update_button(current, None, Some(label), TintChange::Keep);
+      return;
+   }
+   stand_in(owner, Contribution {
+      id: ContributionId::next(),
+      plugin: "voice-panel".to_owned(),
+      target: Target::VoiceDock,
+      label,
+      icon: None,
+      tint: None,
+      danger: false,
+      priority: 0,
+      conditional: false,
+   });
 }
 
 fn items(options: &[ChoiceSpec]) -> Vec<MenuItem> {
@@ -361,7 +393,7 @@ pub fn press(contribution: ContributionId, message: Option<&str>) -> bool {
             },
          });
       },
-      Some(Owned::Decorator(_) | Owned::Tab(_)) | None => return false,
+      Some(Owned::Decorator(_) | Owned::Panel(_) | Owned::Tab(_)) | None => return false,
    }
    true
 }

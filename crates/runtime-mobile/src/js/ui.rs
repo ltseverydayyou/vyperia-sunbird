@@ -545,6 +545,10 @@ fn add_notify<'js>(ctx: &Ctx<'js>, plugin: &str, ui: &Object<'js>) -> rquickjs::
             .get::<_, Option<f64>>("durationMs")?
             .map_or(5000, |ms| if ms <= 0.0 { 0 } else { millis(ms) });
          let on_press = options.get::<_, Option<Function<'js>>>("onPress")?;
+         #[cfg(target_os = "android")]
+         if on_press.is_none() && let Some(id) = crate::notifications::background(&title, body.as_deref()) {
+            return remover(&ctx, move |_| crate::notifications::cancel(id), None);
+         }
          let action = if on_press.is_some() {
             patches::banners::BannerAction::JsCallback
          } else {
@@ -621,8 +625,13 @@ fn add_contribution<'js>(
       _ => options.get::<_, Option<String>>("label")?,
    };
    let needs = match target {
-      Target::Header | Target::Composer | Target::Action => (label.is_some(), "label and onPress"),
-      Target::Content | Target::Timestamp | Target::Member | Target::Author => {
+      Target::Header | Target::Composer | Target::Action | Target::ServerRail => {
+         (label.is_some(), "label and onPress")
+      },
+      Target::VoiceDock => {
+         return Err(Exception::throw_type(ctx, "voice panels use the native panel handle"));
+      },
+      Target::Content | Target::Timestamp | Target::Member | Target::Author | Target::ChannelEnd => {
          (evaluate.is_some(), "render")
       },
       Target::Profile | Target::Tab | Target::TabPage => {

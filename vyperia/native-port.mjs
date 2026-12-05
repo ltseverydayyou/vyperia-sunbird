@@ -56,10 +56,10 @@ function brand(bytes, header) {
   return Buffer.concat([magic, Buffer.from([0]), size(payload.length), payload, bytes.subarray(8)]);
 }
 
-export function buildNative(componentDir, out) {
+export function buildNative(componentDir, out, ports = load("native-ports.json")) {
   const plugins = {};
   const rows = [];
-  for (const [slug, port] of Object.entries(load("native-ports.json"))) {
+  for (const [slug, port] of Object.entries(ports)) {
     const name = "vyperia-" + slug;
     const bytes = readFileSync(join(componentDir, port.component + ".wasm"));
     if (!bytes.subarray(0, 8).equals(magic)) throw new Error("Expected a component for " + name);

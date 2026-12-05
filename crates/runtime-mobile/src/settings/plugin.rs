@@ -34,6 +34,11 @@ pub fn plugin_sections(index: usize, plugin: &PluginInfo) -> Vec<Tree> {
       PluginState::On => (None, "running"),
       PluginState::Off => (None, "off"),
    };
+   let subtitle = if super::unsupported(&plugin.name) {
+      Some("Mobile port required. Turn off if previously enabled.".to_owned())
+   } else {
+      subtitle.or_else(|| Some(if plugin.state.is_on() { "Running" } else { "Disabled" }.to_owned()))
+   };
    let (rows, fields) = setting_controls(index, plugin);
    let mut sections = vec![section("", vec![switch_row(
       Some(ICON_PLUGIN),
@@ -47,15 +52,19 @@ pub fn plugin_sections(index: usize, plugin: &PluginInfo) -> Vec<Tree> {
       sections.push(section("Settings", rows));
    }
    sections.extend(fields);
-   let mut actions = vec![
-      button_row(
-         "Edit code",
-         ICON_CONSOLE,
-         Some(Press::EditCode(index)),
-         true,
-      ),
-      button_row("Reload", ICON_RELOAD, Some(Press::Reload(index)), false),
-   ];
+   let mut actions = Vec::new();
+   if !phoenix_runtime::runs_wasm(&plugin.name) {
+      actions.push(button_row("Edit code", ICON_CONSOLE, Some(Press::EditCode(index)), true));
+   }
+   if plugin.state.is_on() {
+      actions.push(button_row("Reload", ICON_RELOAD, Some(Press::Reload(index)), false));
+   }
+   if phoenix_runtime::update::found().is_some_and(|update| update.plugins.contains(&plugin.name)) {
+      actions.push(button_row("Update plugin", ICON_RELOAD, Some(Press::UpdatePlugin(index)), false));
+   }
+   if !plugin.settings.is_empty() {
+      actions.push(button_row("Reset settings", ICON_RELOAD, Some(Press::ResetPlugin(index)), false));
+   }
    if plugin.installed {
       let mut uninstall = button_row(
          "Uninstall",
@@ -85,6 +94,9 @@ pub fn plugin_sections(index: usize, plugin: &PluginInfo) -> Vec<Tree> {
       }
    }
    info.push(value_row("Status", status));
+   if let Some(reason) = phoenix_runtime::management::android_limit(&plugin.name) {
+      info.push(value_row("Android", reason));
+   }
    let permissions = if plugin.permissions.is_empty() {
       vec![value_row("Reaches", "its own settings and storage only")]
    } else {

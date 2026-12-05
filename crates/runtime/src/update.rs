@@ -4,7 +4,7 @@
 //!
 //! Plugin updates download each changed `plugins/<name>.js`, or
 //! `plugins/<name>.wasm` where `version.json` lists one in `wasm_plugins`,
-//! verify its CRC-32 against `version.json` and hot-reload it. A loader
+//! verify its integrity against the platform release, and hot-reload it. A loader
 //! update is the platform's ([`crate::Platform::update_loader`]).
 
 use std::{
@@ -25,6 +25,8 @@ use std::{
    },
    thread,
 };
+
+use sha2::Digest;
 
 use crate::{
    ChoiceSpec,
@@ -47,7 +49,7 @@ pub const DISCORD_BUILDS: &str =
 #[used]
 static MARKER: &str = concat!("phoenix-version:", env!("PHOENIX_VERSION"), ";");
 
-#[derive(serde::Deserialize)]
+#[derive(Clone, serde::Deserialize)]
 struct Site {
    loader:        String,
    #[serde(default)]
@@ -57,6 +59,131 @@ struct Site {
    plugins:       BTreeMap<String, u32>,
    #[serde(default)]
    wasm_plugins:  BTreeMap<String, u32>,
+   #[serde(default)]
+   target:        Option<String>,
+   #[serde(default)]
+   release:       Option<String>,
+   #[serde(default)]
+   sha256:        BTreeMap<String, String>,
+   #[serde(default)]
+   min_runtime:   BTreeMap<String, String>,
+   #[serde(default)]
+   catalog:       Vec<Listed>,
+}
+
+fn platform_feed() -> Option<&'static str> {
+   match (std::env::consts::OS, std::env::consts::ARCH) {
+      ("android", "aarch64") => Some("android-arm64"),
+      ("android", "arm") => Some("android-armv7"),
+      ("android", "x86_64") => Some("android-x86_64"),
+      ("android", _) => Some("android-unsupported"),
+      ("windows", "x86_64") => Some("windows-x86_64"),
+      ("windows", "aarch64") => Some("windows-aarch64"),
+      _ => None,
+   }
+}
+
+fn feed_url(target: Option<&str>) -> String {
+   match target {
+      Some(target) => format!("{ASSETS}platforms/{target}/version.json"),
+      None => format!("{ASSETS}version.json"),
+   }
+}
+
+fn safe_asset(name: &str) -> bool {
+   !name.is_empty()
+      && !name.starts_with('.')
+      && !name.contains("..")
+      && name.bytes().all(|byte| {
+         byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.')
+      })
+}
+
+fn release_id(value: &str) -> bool {
+   let parts: Vec<_> = value.split('.').collect();
+   parts.len() == 3 && parts.iter().all(|part| {
+      !part.is_empty() && part.len() <= 6 && part.bytes().all(|byte| byte.is_ascii_digit())
+   })
+}
+
+fn fetch_site() -> Result<Site, String> {
+   let target = platform_feed();
+   let body = crate::fetch::get(&feed_url(target)).map_err(|err| err.to_string())?;
+   Site::parse(&body, target)
+}
+
+impl Site {
+   fn parse(body: &[u8], target: Option<&str>) -> Result<Self, String> {
+      let site: Self = serde_json::from_slice(body).map_err(|err| format!("version.json: {err}"))?;
+      if let Some(target) = target {
+         if site.target.as_deref() != Some(target)
+            || !site.release.as_deref().is_some_and(release_id)
+            || !safe_asset(&site.loader)
+            || site.catalog.is_empty()
+         {
+            return Err(format!("invalid release manifest for {target}"));
+         }
+         for asset in site.loader_crcs.keys().chain(site.launcher_crcs.keys()) {
+            site.required_hash(asset)?;
+         }
+         let mut seen = BTreeSet::new();
+         for row in &site.catalog {
+            let (entries, extension) = match row.format {
+               Format::Js => (&site.plugins, "js"),
+               Format::Wasm => (&site.wasm_plugins, "wasm"),
+            };
+            if !seen.insert(&row.name) || !entries.contains_key(&row.name) {
+               return Err(format!("invalid catalog entry {}", row.name));
+            }
+            site.required_hash(&format!("{}.{extension}", row.name))?;
+         }
+         for (entries, extension) in [(&site.plugins, "js"), (&site.wasm_plugins, "wasm")] {
+            for name in entries.keys() {
+               if !safe_asset(name) || !site.min_runtime.get(name).is_some_and(|min| safe_asset(min)) {
+                  return Err(format!("missing or invalid runtime requirement for {name}"));
+               }
+               site.required_hash(&format!("{name}.{extension}"))?;
+            }
+         }
+         if site.plugins.keys().any(|name| site.wasm_plugins.contains_key(name)) {
+            return Err("duplicate plugin formats in version.json".to_owned());
+         }
+      }
+      Ok(site)
+   }
+
+   fn required_hash(&self, asset: &str) -> Result<&str, String> {
+      if safe_asset(asset)
+         && let Some(hash) = self.sha256.get(asset)
+         && hash.len() == 64
+         && hash.bytes().all(|byte| byte.is_ascii_hexdigit())
+      {
+         return Ok(hash);
+      }
+      Err(format!("missing SHA-256 for {asset}"))
+   }
+
+   fn requires_newer(&self, name: &str, version: &str) -> bool {
+      self.min_runtime.get(name).is_some_and(|min| min.as_str() > version)
+   }
+
+   fn fetch(&self, asset: &str) -> Result<Vec<u8>, String> {
+      let (Some(target), Some(release)) = (&self.target, &self.release) else {
+         return Err("no platform release selected".to_owned());
+      };
+      let expected = self.required_hash(asset)?;
+      let url = format!("{ASSETS}releases/{release}/platforms/{target}/plugins/{asset}");
+      let bytes = crate::fetch::get(&url).map_err(|err| format!("download {asset}: {err}"))?;
+      verify_sha256(asset, expected, &bytes)?;
+      Ok(bytes)
+   }
+}
+
+fn verify_sha256(asset: &str, expected: &str, bytes: &[u8]) -> Result<(), String> {
+   if crate::hex(&sha2::Sha256::digest(bytes)).eq_ignore_ascii_case(expected) {
+      return Ok(());
+   }
+   Err(format!("SHA-256 mismatch for {asset}"))
 }
 
 /// What the site has that this install lacks.
@@ -72,6 +199,7 @@ pub struct Update {
    pub plugin_crcs: BTreeMap<String, u32>,
    /// The plugins in [`Self::plugins`] the site ships as components.
    pub wasm:        BTreeSet<String>,
+   site:            Option<Site>,
 }
 
 /// A plugin the site offers, as `plugins/index.json` lists it.
@@ -108,6 +236,7 @@ static FOUND: Mutex<Option<Update>> = Mutex::new(None);
 /// The launchers' CRC-32s from the last `version.json`, kept apart from
 /// [`FOUND`] since a launcher refresh alone is no update to tell anyone about.
 static LAUNCHERS: Mutex<BTreeMap<String, u32>> = Mutex::new(BTreeMap::new());
+static ACTIVE_FEED: Mutex<Option<Site>> = Mutex::new(None);
 static PROGRESS: Mutex<Progress> = Mutex::new(Progress::Idle);
 
 /// How far a plugin update got.
@@ -240,6 +369,12 @@ pub fn fetch_catalog() {
       *catalog = Catalog::Loading;
    }
    thread::spawn(|| {
+      if let Some(target) = platform_feed() {
+         let scoped = fetch_platform_catalog(target);
+         *CATALOG.lock().unwrap_or_else(PoisonError::into_inner) = scoped;
+         crate::refresh_settings();
+         return;
+      }
       let cache = crate::state().map(|state| state.home.join("vyperia-catalog.json"));
       let fetched = crate::fetch::get(&format!("{ASSETS}plugins/index.json"))
          .map_err(|err| err.to_string())
@@ -275,9 +410,36 @@ pub fn fetch_catalog() {
    });
 }
 
-/// Installs a plugin the site lists. Site plugins can call API an older loader
-/// lacks, so they wait until the loader is current.
+fn fetch_platform_catalog(target: &str) -> Catalog {
+   let cache = crate::state().map(|state| state.home.join(format!("catalog-{target}.json")));
+   let result = crate::fetch::get(&feed_url(Some(target)))
+      .map_err(|err| err.to_string())
+      .and_then(|body| {
+         let site = Site::parse(&body, Some(target))?;
+         if let Some(path) = &cache
+            && let Err(err) = atomic_file::replace(path, &body)
+         {
+            log::warn!("platform catalog cache: {err}");
+         }
+         Ok(site)
+      })
+      .or_else(|err| {
+         cache
+            .and_then(|path| fs::read(path).ok())
+            .and_then(|body| Site::parse(&body, Some(target)).ok())
+            .ok_or(err)
+      });
+   match result {
+      Ok(site) => Catalog::Loaded(site.catalog),
+      Err(err) => Catalog::Failed(err),
+   }
+}
+
+/// Installs a plugin the site lists.
 pub fn install_listed(name: &str) -> Result<crate::installer::Installed, crate::Error> {
+   if platform_feed().is_some() {
+      return install_from_platform(name);
+   }
    if let Some(version) = found().and_then(|update| update.loader) {
       return Err(crate::Error::LoaderOutdated { version });
    }
@@ -286,6 +448,28 @@ pub fn install_listed(name: &str) -> Result<crate::installer::Installed, crate::
       .any(|plugin| plugin.name == name && plugin.format == Format::Wasm));
    let extension = if wasm { "wasm" } else { "js" };
    crate::install(&format!("{ASSETS}plugins/{name}.{extension}"))
+}
+
+fn install_from_platform(name: &str) -> Result<crate::installer::Installed, crate::Error> {
+   let err = |message| crate::Error::CatalogInstall { name: name.to_owned(), message };
+   let site = fetch_site().map_err(err)?;
+   let row = site.catalog.iter().find(|row| row.name == name)
+      .ok_or_else(|| err("plugin is not listed for this platform".to_owned()))?;
+   if site.requires_newer(name, VERSION) {
+      return Err(crate::Error::LoaderOutdated { version: site.min_runtime[name].clone() });
+   }
+   let asset = format!("{name}.{}", if row.format == Format::Wasm { "wasm" } else { "js" });
+   let bytes = site.fetch(&asset).map_err(err)?;
+   let fetched = decode_plugin(row.format, bytes).map_err(err)?;
+   let adds = vet(name, &fetched).map_err(err)?;
+   if !adds.is_empty() && !allowed(name, &adds) {
+      return Err(err("kept the current plugin permissions".to_owned()));
+   }
+   let bytes = match fetched {
+      Fetched::Js(source) => source.into_bytes(),
+      Fetched::Wasm(bytes) => bytes,
+   };
+   crate::add(name.to_owned(), bytes, &asset)
 }
 
 /// Whether a plugin that needs loader `min_sunbird` is held back on this one.
@@ -314,12 +498,10 @@ fn loader_asset() -> Option<&'static str> {
 /// Asks the site what this install lacks, and remembers it for [`found`].
 /// `None` means up to date.
 fn query() -> Result<Option<Update>, String> {
-   let body = crate::fetch::get(&format!("{ASSETS}version.json")).map_err(|err| err.to_string())?;
-   let site =
-      serde_json::from_slice::<Site>(&body).map_err(|err| format!("version.json: {err}"))?;
+   let site = fetch_site()?;
    let loader = (site.loader.as_str() > VERSION
       && loader_asset().is_some_and(|asset| site.loader_crcs.contains_key(asset)))
-   .then_some(site.loader);
+   .then(|| site.loader.clone());
    let updates_loader = crate::platform().is_some_and(<dyn crate::Platform>::updates_loader);
    // Plugins come along with an in-app loader update, so one tap brings both. Elsewhere the
    // site's plugins would run on this older loader, so they wait for the new one.
@@ -333,6 +515,9 @@ fn query() -> Result<Option<Update>, String> {
       crate::plugins()
    };
    for plugin in running {
+      if site.requires_newer(&plugin.name, loader.as_deref().unwrap_or(VERSION)) {
+         continue;
+      }
       let component = site.wasm_plugins.get(&plugin.name);
       // A site that lists only the JS build predates the component, so a
       // running component never goes back to it.
@@ -351,13 +536,17 @@ fn query() -> Result<Option<Update>, String> {
       plugin_crcs.insert(plugin.name.clone(), crc);
       plugins.push(plugin.name);
    }
-   *LAUNCHERS.lock().unwrap_or_else(PoisonError::into_inner) = site.launcher_crcs;
+   *LAUNCHERS.lock().unwrap_or_else(PoisonError::into_inner) = site.launcher_crcs.clone();
+   let loader_crcs = site.loader_crcs.clone();
+   let scoped = site.target.is_some().then_some(site);
+   *ACTIVE_FEED.lock().unwrap_or_else(PoisonError::into_inner) = scoped.clone();
    let update = (loader.is_some() || !plugins.is_empty()).then_some(Update {
       loader,
-      loader_crcs: site.loader_crcs,
+      loader_crcs,
       plugins,
       plugin_crcs,
       wasm,
+      site: scoped,
    });
    FOUND
       .lock()
@@ -386,7 +575,13 @@ pub fn launcher_crcs() -> BTreeMap<String, u32> {
 /// has CRC-32 `expected_crc`, for files `version.json` lists without a
 /// version marker (the desktop launchers).
 pub fn download_verified(asset: &str, magic: &[u8], expected_crc: u32) -> Result<Vec<u8>, String> {
-   let bytes = fetch_asset(asset)?;
+   let bytes = if platform_feed().is_some() {
+      let site = ACTIVE_FEED.lock().unwrap_or_else(PoisonError::into_inner)
+         .clone().ok_or_else(|| "no verified platform manifest".to_owned())?;
+      site.fetch(asset)?
+   } else {
+      fetch_asset(asset)?
+   };
    verify_asset(asset, magic, expected_crc, &bytes)?;
    Ok(bytes)
 }
@@ -421,12 +616,31 @@ pub fn download_loader(
    version: &str,
    update: &Update,
 ) -> Result<Vec<u8>, String> {
-   let bytes = fetch_asset(asset)?;
+   let bytes = if let Some(site) = &update.site {
+      site.fetch(asset)?
+   } else {
+      fetch_asset(asset)?
+   };
    if !bytes.starts_with(magic) {
       return Err(format!("the downloaded {asset} is not a loader binary"));
    }
    verify_loader(asset, version, &bytes, update)?;
    Ok(bytes)
+}
+
+/// Downloads the loader listed for this device, including its exact version and SHA-256.
+pub fn download_current_loader(asset: &str, magic: &[u8]) -> Result<Vec<u8>, String> {
+   let site = fetch_site()?;
+   let version = site.loader.clone();
+   let update = Update {
+      loader: None,
+      loader_crcs: site.loader_crcs.clone(),
+      plugins: Vec::new(),
+      plugin_crcs: BTreeMap::new(),
+      wasm: BTreeSet::new(),
+      site: site.target.is_some().then_some(site),
+   };
+   download_loader(asset, magic, &version, &update)
 }
 
 /// Asks the site in the background. Failures (offline) are only logged.
@@ -593,6 +807,40 @@ pub fn apply() {
    });
 }
 
+pub fn apply_plugin(name: String) {
+   let Some(slot) = begin(format!("Checking {name}…")) else {
+      crate::toast("An update is already in progress");
+      return;
+   };
+   thread::spawn(move || {
+      let result = query().and_then(|pending| {
+         let Some(update) = pending else {
+            return Ok(None);
+         };
+         if let Some(version) = &update.loader {
+            return Err(format!("Update Sunbird to {version} first"));
+         }
+         if !update.plugins.contains(&name) {
+            return Ok(None);
+         }
+         slot.step(format!("Updating {name}…"));
+         let fetched = download(&name, &update)?;
+         install_update(&name, fetched, |adds| allowed(&name, adds)).map(Some)
+      });
+      let message = match result {
+         Ok(Some(Outcome::Installed)) => {
+            forget_updated(std::slice::from_ref(&name));
+            format!("Updated {name}")
+         },
+         Ok(Some(Outcome::Declined(_))) => format!("Kept the current {name}"),
+         Ok(None) => format!("{name} is up to date"),
+         Err(error) => format!("{name}: {error}"),
+      };
+      slot.finish(Some(message.clone()));
+      crate::toast(&message);
+   });
+}
+
 /// Drops `updated` from what [`found`] still offers.
 fn forget_updated(updated: &[String]) {
    let mut guard = FOUND.lock().unwrap_or_else(PoisonError::into_inner);
@@ -628,14 +876,13 @@ fn restore_permissions(update: &Update) -> Vec<String> {
       if crate::source(name).is_none_or(|source| declares(&source)) {
          continue;
       }
-      let installed =
-         download_plugin(name, update.plugin_crcs.get(name).copied()).and_then(|source| {
-            if !declares(&source) {
-               return Ok(false);
-            }
-            install_update(name, Fetched::Js(source), |_| false)
-               .map(|outcome| matches!(outcome, Outcome::Installed))
-         });
+      let installed = download(name, update).and_then(|fetched| {
+         if !matches!(&fetched, Fetched::Js(source) if declares(source)) {
+            return Ok(false);
+         }
+         install_update(name, fetched, |_| false)
+            .map(|outcome| matches!(outcome, Outcome::Installed))
+      });
       match installed {
          Ok(true) => restored.push(name.clone()),
          Ok(false) => {},
@@ -651,10 +898,27 @@ enum Fetched {
    Wasm(Vec<u8>),
 }
 
+fn decode_plugin(format: Format, bytes: Vec<u8>) -> Result<Fetched, String> {
+   let component = bytes.starts_with(crate::WASM_MAGIC);
+   match format {
+      Format::Wasm if component => Ok(Fetched::Wasm(bytes)),
+      Format::Js if !component => String::from_utf8(bytes)
+         .map(Fetched::Js)
+         .map_err(|err| format!("invalid UTF-8: {err}")),
+      _ => Err("downloaded plugin format differs from the platform manifest".to_owned()),
+   }
+}
+
 /// Downloads `name` in the form `update` lists it.
 fn download(name: &str, update: &Update) -> Result<Fetched, String> {
    let crc = update.plugin_crcs.get(name).copied();
-   if update.wasm.contains(name) {
+   let wasm = update.wasm.contains(name);
+   if let Some(site) = &update.site {
+      let asset = format!("{name}.{}", if wasm { "wasm" } else { "js" });
+      let bytes = site.fetch(&asset)?;
+      return decode_plugin(if wasm { Format::Wasm } else { Format::Js }, bytes);
+   }
+   if wasm {
       return download_component(name, crc).map(Fetched::Wasm);
    }
    download_plugin(name, crc).map(Fetched::Js)
@@ -762,9 +1026,48 @@ fn download_component(name: &str, expected_crc: Option<u32>) -> Result<Vec<u8>, 
    download_verified(&asset, crate::WASM_MAGIC, expected)
 }
 
+
+#[cfg(target_os = "android")]
+pub(crate) fn recover_android_bundles(home: &Path, bundled: &[crate::Plugin]) {
+   const WINDOWS: &[(&str, &str, &str)] = &[
+      ("vyperia-pin-dms", "wasm", "497626a7e90455b57bf9692b6a44e630ee4f02b0d39285dbff4ac38a1e017f79"),
+      ("vyperia-platform-indicators", "js", "ce980e1de4faf67da01a2cd34d1aa33c4bcbb36d87748c24280c4ab22716f3ec"),
+      ("vyperia-quick-delete", "js", "8915a23df53733aa6a53fe3cce229c889263ea1b439798a0d7c5ddfcff2c31a0"),
+   ];
+   for &(name, format, digest) in WINDOWS {
+      let Some(bundle) = bundled.iter().find(|bundle| bundle.name == name) else {
+         continue;
+      };
+      let bytes = match (&bundle.code, format) {
+         (crate::Code::Js(source), "js") => source.as_bytes(),
+         (crate::Code::Wasm(bytes), "wasm") => bytes.as_slice(),
+         _ => continue,
+      };
+      if verify_sha256(name, digest, bytes).is_ok() {
+         continue;
+      }
+      let file = format!("{name}.{format}");
+      let path = home.join("plugins").join(&file);
+      let Ok(installed) = fs::read(&path) else {
+         continue;
+      };
+      if verify_sha256(name, digest, &installed).is_err() {
+         continue;
+      }
+      let backup = home.join("plugin-recovery").join("windows-0.1.6").join(&file);
+      if let Some(parent) = backup.parent()
+         && let Err(error) = fs::create_dir_all(parent)
+            .and_then(|()| atomic_file::replace(&backup, &installed))
+            .and_then(|()| fs::remove_file(&path))
+      {
+         log::warn!("could not restore the Android build of {name}: {error}");
+      }
+   }
+}
+
 /// Where plugins for a loader not installed yet wait, with that loader's
 /// version in [`STAGED_FOR`].
-const STAGED: &str = "plugins.next";
+const STAGED: &str = "plugins.next-platform";
 const STAGED_FOR: &str = "loader";
 
 /// Downloads `update`'s plugins into `STAGED` for loader `version`, and
@@ -923,6 +1226,7 @@ mod tests {
          plugins:     Vec::new(),
          plugin_crcs: BTreeMap::new(),
          wasm:        BTreeSet::new(),
+         site:        None,
       }
    }
 
@@ -992,6 +1296,36 @@ mod tests {
       assert!(!plugins.exists());
       assert!(stage.join("good.js").exists());
       fs::remove_dir_all(home).unwrap();
+   }
+
+   #[test]
+   fn verifies_scoped_catalog_and_requires_its_hashes() {
+      let blob = serde_json::json!({
+         "target": "android-arm64", "release": "0.1.7", "loader": "2026.12.05.1800-abc",
+         "plugins": { "vyperia-example": 1 },
+         "catalog": [{ "name": "vyperia-example", "description": "Example" }],
+         "sha256": { "vyperia-example.js": crate::hex(&sha2::Sha256::digest(b"example")) },
+         "min_runtime": { "vyperia-example": "2026.12.05.1800-abc" },
+      });
+      let body = serde_json::to_vec(&blob).unwrap();
+      assert!(Site::parse(&body, Some("windows-x86_64")).is_err());
+      let site = Site::parse(&body, Some("android-arm64")).unwrap();
+      assert!(site.requires_newer("vyperia-example", "2026.12.05.1700-abc"));
+      let hash = site.required_hash("vyperia-example.js").unwrap();
+      assert!(verify_sha256("vyperia-example.js", hash, b"example").is_ok());
+      assert!(verify_sha256("vyperia-example.js", hash, b"windows").is_err());
+      let mut bad = blob;
+      bad["release"] = "0.1.7/../0.1.6".into();
+      assert!(Site::parse(&serde_json::to_vec(&bad).unwrap(), Some("android-arm64")).is_err());
+      bad["release"] = "0.1.7".into();
+      bad["sha256"] = serde_json::json!({});
+      assert!(Site::parse(&serde_json::to_vec(&bad).unwrap(), Some("android-arm64")).is_err());
+   }
+
+   #[test]
+   fn validates_the_downloaded_plugin_format() {
+      assert!(decode_plugin(Format::Js, crate::WASM_MAGIC.to_vec()).is_err());
+      assert!(decode_plugin(Format::Wasm, b"// javascript".to_vec()).is_err());
    }
 
    #[test]

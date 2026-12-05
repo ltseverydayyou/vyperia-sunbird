@@ -1,0 +1,8 @@
+{
+  "vyperia-always-expand-roles": "The desktop role expander has no mobile binding.",
+  "vyperia-more-quick-reactions": "The desktop reaction slot control has no mobile binding.",
+  "vyperia-spotify-crack": "The local Spotify playback hooks are desktop-specific.",
+  "vyperia-disable-call-idle": "The supported idle control hook is desktop-specific.",
+  "vyperia-no-pending-count": "The desktop count control has no mobile binding.",
+  "vyperia-client-theme": "The desktop theme adapter has no mobile binding."
+}

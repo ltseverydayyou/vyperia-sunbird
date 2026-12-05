@@ -189,7 +189,7 @@ async fn confirm(title: &str, msg: &str, action: &str) -> bool {
     ui::choose(Some(title.to_owned()),Some(msg.to_owned()),vec![Choice{label:action.into(),icon:None,danger:true},Choice{label:"Cancel".into(),icon:None,danger:false}]).await==Some(0)
 }
 fn button(label:&str, icon:bool, active:bool) -> Component {
-    Component::Button(Button{label:label.into(),icon:if icon{Some(Icon::Svg(PIN.into()))}else{None},style:if icon{ButtonStyle::Icon}else{ButtonStyle::Secondary},active,disabled:false})
+    Component::Button(Button{label:label.into(),icon:if icon{Some(if matches!(host::running_on(), sunbird::plugin::types::Platform::Android | sunbird::plugin::types::Platform::Ios){Icon::Mana("Pin".into())}else{Icon::Svg(PIN.into())})}else{None},style:if icon{ButtonStyle::Icon}else{ButtonStyle::Secondary},active,disabled:false})
 }
 fn mount_btn(tag:u32, slot:Slot,label:&str,icon:bool) {
     match Node::create(tag,&button(label,icon,false)).and_then(|node|ui::mount(slot.name(),&node)){
@@ -199,6 +199,11 @@ fn mount_btn(tag:u32, slot:Slot,label:&str,icon:bool) {
 }
 fn sync(o: Options){
     MOUNTS.with_borrow_mut(Vec::clear);
+    if matches!(host::running_on(), sunbird::plugin::types::Platform::Android | sunbird::plugin::types::Platform::Ios) {
+        mount_btn(1,Slot::HeaderActions,"Pinned DMs",true);
+        if o.header{mount_btn(2,Slot::ComposerActions,"Pin current DM",true);}
+        return;
+    }
     if o.rail{mount_btn(1,Slot::ServerList,"Pinned DMs",false);}
     if o.account{mount_btn(1,Slot::AccountActions,"Pinned DMs",true);}
     if o.header{mount_btn(2,Slot::HeaderActions,"Pin / manage current DM",true);}
@@ -313,6 +318,7 @@ fn refresh_sidebar(){
     clear_sidebar();
     let uid=host::current_user();
     SIDE_UID.set(uid);
+    if matches!(host::running_on(), sunbird::plugin::types::Platform::Android | sunbird::plugin::types::Platform::Ios){return;}
     let o=Options::load();
     if !o.sidebar{return;}
     let Some(uid)=uid else{return;};

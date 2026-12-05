@@ -19,6 +19,10 @@ To use the ports with an existing Sunbird launcher, extract the plugin pack from
 
 The [compatibility table](COMPATIBILITY.md) lists the ports, their stock replacements, and features that still need Phoenix support. The catalog includes native PinDMs for Windows Phoenix `0.1.0.2383` and ReviewDB in user profiles and server channel headers.
 
+## Android ARM64
+
+Download the signed APK from the [latest GitLab release](https://gitlab.com/ltseverydayyou/vyperia-sunbird/-/releases/permalink/latest). Install it alongside regular Discord; its package name is `com.discord.phoenix`. Existing Vyperia installs with the matching signature can update in place. The APK uses the public upstream Phoenix test signing identity; verify the release SHA-256 before installing. Android uses its own Pages plugin catalog. Six desktop-only ports are currently unavailable on Android; see the [compatibility matrix](CROSS-PLATFORM-MATRIX.md) for known limitations.
+
 ## Platform Indicators and DevTools
 
 Platform Indicators uses Vencord's icon artwork in chat headers, member and DM lists, and native profile badges. Phoenix refreshes profile badges on a fresh profile request. A console icon can appear alongside desktop and mobile when Discord reports an embedded session. A controller connected to the PC uses the same desktop session.
@@ -32,20 +36,29 @@ Run these commands from the repository root with Node.js 24 or newer.
 ```powershell
 node vyperia/build.mjs
 node vyperia/catalog.mjs
-node --test vyperia/tests/ports.test.mjs
+node --test vyperia/tests/ports.test.mjs vyperia/tests/platform-feed.test.mjs
 ```
 
 Individual ports live in `vyperia/ports/`. The builder reads their permissions and upstream credits before writing standalone bundles to `vyperia/dist/`. The tests cover registration, cleanup and plugin behavior against a simulated Sunbird API. Full and DM-side profile badges have been exercised on Windows Phoenix `0.1.0.2383`. Simultaneous desktop, mobile and console sessions have automated coverage.
 
 The imported runtime comes from [Sunbird](https://github.com/sunbird-tools/sunbird). The plugin inventory follows the supplied Desktop checkout at [Vencord 1.14.9](https://github.com/Vendicated/Vencord/tree/392d76fe6fb49f95edf5493cbcb687693338c541/src/plugins). Each bundle links the original authors. The Rust ports use Sunbird's native plugin SDK.
 
-## Windows update feed
+## Windows and Android builds
 
-GitLab Pages serves the Windows x64 launcher, runtime, catalog, and checksum manifest. Release downloads link to versioned Pages assets. The publishing script checks every asset before creating a release. Build the native plug-in directories listed in `native-ports.json` with `plugin-pack`. Stage a release from the Rust binaries and those components, then publish from the corresponding source commit.
+Build the components in native-ports.json and plugins/taptap with plugin-pack. Build the Windows x64 release binaries and the Android ARM64 loader. Point JAVA_HOME to a JDK and VYPERIA_APKSIGNER_JAR to the Android SDK's apksigner.jar. Android staging verifies the pinned stock Phoenix splits and the signed APK.
 
 ```powershell
-node vyperia/stage-release.mjs <Rust release dir> <Wasm components dir> <new output dir>
-.\vyperia\publish-windows.ps1 -Version <version> -Stage <output dir>
+node vyperia/stage-release.mjs <Windows release dir> <WASM dir> <new Windows stage>
+node vyperia/stage-android.mjs <WASM dir> <ARM64 release dir> <patcher.exe> <stock split dir> <new Android stage>
+node vyperia/platform-feed.mjs <version> <Windows stage> <Android stage> <ARM64 release dir> <new Pages stage>
+```
+
+The combined Pages stage carries platform-specific manifests under platforms/windows-x86_64/ and platforms/android-arm64/. Their artifacts live under each versioned release directory. Both manifests declare SHA-256 checksums and minimum runtime requirements. The root manifest supports existing Windows launchers. Android reads only its platform feed.
+
+The [review checklist](CROSS-PLATFORM.md), [compatibility matrix](CROSS-PLATFORM-MATRIX.md), and [changelog](CROSS-PLATFORM-CHANGELOG.md) track the release and its remaining limitations. After owner approval, publish the combined Pages stage using the cross-platform release workflow:
+
+```powershell
+.\vyperia\publish-cross-platform.ps1 -Version 0.1.7 -Stage <combined Pages stage> -AndroidStage <signed APK stage>
 ```
 
 Vencord's original Platform Indicators artwork is available under the [GNU General Public License](LICENSE-VENCORD.md).

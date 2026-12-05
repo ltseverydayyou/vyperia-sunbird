@@ -58,7 +58,7 @@ async function canManage(guild: string, channel: string, user: string) {
   return (flags & (manage | view)) === (manage | view);
 }
 
-const remove = phoenix.ui.onEvent("rowBackspaceClick", event => {
+const removeMessage = (event: Phoenix.MessageContext) => {
   const msg = event.message;
   const me = String(event.currentUserId ?? "");
   const mid = String(msg?.id ?? event.messageId ?? "");
@@ -84,6 +84,16 @@ const remove = phoenix.ui.onEvent("rowBackspaceClick", event => {
     } finally { pending.delete(mid); }
   })();
   return true;
-}, { intercept: true });
+};
+
+const mobile = phoenix.platform === "android" || phoenix.platform === "ios";
+const remove = mobile ? phoenix.ui.addMessageAction({
+  label: "Quick Delete",
+  danger: true,
+  visible: ({ message, currentUserId }) => Boolean(message?.author?.id && currentUserId
+    && !((message.flags ?? 0) & 64)
+    && (message.author.id === currentUserId || message.guild_id)),
+  onPress: removeMessage,
+}) : phoenix.ui.onEvent("rowBackspaceClick", removeMessage, { intercept: true });
 
 phoenix.onUnload(() => { active = false; remove(); pending.clear(); });

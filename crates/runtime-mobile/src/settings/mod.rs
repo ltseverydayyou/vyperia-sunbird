@@ -73,7 +73,11 @@ const FIRST_ID: i32 = 0x5000_0000;
 /// from 0, so phoenix takes them downward from the top.
 const SLOT_END: i32 = 1 << 16;
 /// The Settings row and the page it opens.
-const TITLE: &str = "Sunbird";
+const TITLE: &str = "Vyperia Sunbird";
+
+fn unsupported(name: &str) -> bool {
+   phoenix_runtime::management::android_limit(name).is_some()
+}
 const ICON_PLUGIN: &str = "res://ic_mana_puzzle_piece_plus";
 const ICON_CHECK: &str = "res://ic_mana_checkmark_large";
 const ICON_RELOAD: &str = "res://ic_mana_puzzle_piece_retry";
@@ -85,6 +89,7 @@ const ICON_FILE: &str = "res://ic_mana_image_file_up";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Press {
    OpenMain,
+   FilterPlugins,
    OpenConsole,
    OpenInstall,
    OpenPlugin(usize),
@@ -97,6 +102,8 @@ enum Press {
    Listed(usize),
    Toggle(usize),
    Reload(usize),
+   UpdatePlugin(usize),
+   ResetPlugin(usize),
    Uninstall(usize),
    /// A plugin's switch or button, by its index in [`PluginInfo::settings`].
    Setting(usize, usize),
@@ -150,6 +157,8 @@ enum Job {
 enum Field {
    Eval,
    Install,
+   PluginSearch,
+   CatalogSearch,
    /// A text or number setting, indexed like [`Press::Setting`].
    Setting(usize, usize),
    /// A plugin's code, by its index in [`phoenix_runtime::plugins`].
@@ -222,6 +231,7 @@ struct Settings {
    screen:         Option<Screen>,
    handlers:       HashMap<i32, Press>,
    plugins:        Vec<PluginInfo>,
+   filter:         phoenix_runtime::management::PluginFilter,
    drafts:         HashMap<Field, String>,
    /// The line nodes in each console log box, replaced on every refresh.
    log_rows:       HashMap<i32, Vec<i32>>,
@@ -244,6 +254,7 @@ static SETTINGS: LazyLock<Mutex<Settings>> = LazyLock::new(|| {
       screen:         None,
       handlers:       HashMap::new(),
       plugins:        Vec::new(),
+      filter:         phoenix_runtime::management::PluginFilter::All,
       drafts:         HashMap::new(),
       log_rows:       HashMap::new(),
       force_seq:      1 << 40,
@@ -303,7 +314,7 @@ pub fn start() {
                   .collect::<Vec<_>>();
                state.drafts.retain(|field, _| {
                   match *field {
-                     Field::Eval | Field::Install => true,
+                     Field::Eval | Field::Install | Field::PluginSearch | Field::CatalogSearch => true,
                      Field::Setting(index, _) | Field::Code(index) => {
                         old.get(index)
                            .is_some_and(|name| names.get(index).is_some_and(|new| new == name))

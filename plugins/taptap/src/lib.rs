@@ -91,8 +91,8 @@ impl Plugin for Taptap {
             .and_then(|author| author.id())
             .is_some_and(|author| author == me)
       });
-      if own && options.edit_own {
-         Some(Gesture::Edit)
+      if own {
+         options.edit_own.then_some(Gesture::Edit)
       } else {
          options.reply.then_some(Gesture::Reply)
       }

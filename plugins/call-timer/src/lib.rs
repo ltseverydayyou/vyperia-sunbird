@@ -62,7 +62,7 @@ fn drawn(since: u64) -> Panel {
 /// Moves to `channel`, and returns when the call started if a new one did.
 fn follow(state: &mut State, channel: Option<u64>, session: Option<String>) -> Option<u64> {
    // You have one voice state, so a call another device took ends this one.
-   let channel = if session.is_some() && session != state.session {
+   let channel = if state.session.is_some() && session.is_some() && session != state.session {
       None
    } else {
       channel
@@ -85,8 +85,8 @@ struct CallTimer;
 
 #[sunbird_sdk::plugin(
    grants: [gateway],
-   description: "Shows how long you have been in a voice call (Desktop, after a restart)",
-   version: "0.3.0",
+   description: "Shows how long you have been in a voice call",
+   version: "0.3.1",
    author: "pieter0101",
 )]
 impl Plugin for CallTimer {

@@ -2,6 +2,8 @@
 //! 356207.
 
 pub const SEARCH_ENTRY: &str = "search.entry";
+pub const SERVER_RAIL_HOME: &str = "navigation.messages";
+pub const VOICE_DOCK: &str = "voice-dock-over-keyboard";
 pub const COMPOSER_EXPRESSIONS: &str = "composer.expressions";
 pub const MESSAGE_ACTIONS: &str = "message.actions.root";
 pub const MESSAGE_DELETE: &str = "message.actions.delete";
@@ -44,6 +46,7 @@ pub fn message_id(aid: &str) -> Option<&str> {
 pub const MEMBER_ROW_PREFIX: &str = "channel.details.member:";
 /// A row in the DM list, `dm.row:<channel id>`.
 pub const DM_ROW_PREFIX: &str = "dm.row:";
+pub const CHANNEL_ROW_PREFIX: &str = "navigation.channel:";
 
 /// The snowflake in `aid` after `prefix`.
 pub fn snowflake<'a>(aid: &'a str, prefix: &str) -> Option<&'a str> {

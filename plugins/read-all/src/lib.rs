@@ -6,7 +6,9 @@ use std::cell::{
 use exports::sunbird::plugin::ui_handler;
 use sunbird::plugin::{
    discord_write::command,
+   host::running_on,
    json::Value,
+   types::Platform,
    log::{
       Level,
       write,
@@ -14,9 +16,11 @@ use sunbird::plugin::{
    ui::{
       Button,
       ButtonStyle,
+      Choice,
       Component,
       Mounted,
       Node,
+      choose,
       mount,
       toast,
    },
@@ -149,7 +153,19 @@ async fn read_all() -> Result<(), String> {
    }
 
    let count = eligible.len();
-   command(
+   if matches!(running_on(), Platform::Android | Platform::Ios)
+      && choose(
+         Some("Mark servers as read?".to_owned()),
+         Some(format!("{} will be marked as read. Direct messages stay unread.", plural(count, "server"))),
+         vec![
+            Choice { label: "Mark as read".to_owned(), icon: None, danger: false },
+            Choice { label: "Cancel".to_owned(), icon: None, danger: false },
+         ],
+      ).await != Some(0)
+   {
+      return Ok(());
+   }
+   let result = command(
       "ack_guilds".to_owned(),
       Args {
          guild_ids: eligible,
@@ -157,6 +173,18 @@ async fn read_all() -> Result<(), String> {
       .to_json(),
    )
    .await?;
+   if matches!(running_on(), Platform::Android | Platform::Ios) {
+      let acknowledged = Value::parse(&result)
+         .and_then(|value| value.get("acknowledged"))
+         .and_then(|value| value.unsigned())
+         .ok_or("the mobile runtime did not report an acknowledgement count")?;
+      if acknowledged == 0 {
+         toast("No unread channels left to mark as read");
+         return Ok(());
+      }
+      toast(&format!("Marked {} as read", plural(acknowledged as usize, "channel")));
+      return Ok(());
+   }
    let suffix = if skipped.is_empty() {
       String::new()
    } else {
@@ -174,8 +202,8 @@ struct ReadAll;
 #[sunbird_sdk::plugin(
    grants: [discord_write],
    settings: Options,
-   description: "Adds a button under Home in the server list that marks every server as read (Desktop)",
-   version: "1.1.0",
+   description: "Marks unread servers from the native server rail",
+   version: "1.2.2",
    author: "acasamit, toxin.zero",
 )]
 impl Plugin for ReadAll {
@@ -194,12 +222,16 @@ impl Plugin for ReadAll {
    }
 
    async fn ui_event(_tag: u32, event: ui_handler::Event, _place: sunbird::plugin::types::Place) {
-      if !matches!(event, ui_handler::Event::Press) || BUSY.replace(true) {
+      if !matches!(event, ui_handler::Event::Press) {
+         return;
+      }
+      if BUSY.replace(true) {
+         toast("Read All is already running");
          return;
       }
       if let Err(err) = read_all().await {
          write(Level::Warn, &format!("read-all: {err}"));
-         toast("Couldn't mark servers as read");
+         toast(&format!("Read All failed: {}", err.chars().take(180).collect::<String>()));
       }
       BUSY.set(false);
    }
