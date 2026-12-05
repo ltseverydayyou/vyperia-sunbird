@@ -543,7 +543,18 @@ impl Host {
       bytes: Vec<u8>,
       choices: Choices,
    ) -> Result<(), WasmError> {
-      let (manifest, component, grants) = self.check(name, &bytes)?;
+      let checked = self.check(name, &bytes)?;
+      self.load_checked(name, bytes, choices, checked)
+   }
+
+   pub(crate) fn load_checked(
+      &'static self,
+      name: &str,
+      bytes: Vec<u8>,
+      choices: Choices,
+      checked: (Manifest, Component, BTreeSet<Permission>),
+   ) -> Result<(), WasmError> {
+      let (manifest, component, grants) = checked;
       let header = Header {
          description: manifest.description,
          version:     manifest.version,
@@ -681,10 +692,8 @@ impl Host {
 
    #[must_use]
    pub fn plugins(&self) -> Vec<PluginInfo> {
-      lock(&self.plugins)
-         .values()
-         .map(|plugin| plugin.info())
-         .collect()
+      let plugins = lock(&self.plugins).values().cloned().collect::<Vec<_>>();
+      plugins.iter().map(|plugin| plugin.info()).collect()
    }
 
    pub fn set_enabled(&'static self, name: &str, enabled: bool) {

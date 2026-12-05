@@ -616,7 +616,17 @@ pub fn toast(message: &str) {
 /// Every plugin found at start, enabled or not.
 #[must_use]
 pub fn plugins() -> Vec<PluginInfo> {
-   let mut plugins = engine().map_or_default(|engine| engine.plugins());
+   let plugins = engine().map_or_default(|engine| engine.plugins());
+   combine_plugins(plugins)
+}
+
+/// A settings snapshot that does not wait on a busy JavaScript engine.
+pub fn try_plugins() -> Option<Vec<PluginInfo>> {
+   let plugins = try_engine()?.plugins();
+   Some(combine_plugins(plugins))
+}
+
+fn combine_plugins(mut plugins: Vec<PluginInfo>) -> Vec<PluginInfo> {
    if let Some(host) = wasm::host() {
       plugins.extend(host.plugins());
       plugins.sort_by(|left, right| left.name.cmp(&right.name));
@@ -799,7 +809,7 @@ pub fn save_wasm(name: &str, bytes: Vec<u8>) -> Result<(), Error> {
    let file = dir.join(format!("{name}.wasm"));
    let pending = dir.join(format!(".{name}.pending"));
    // A copy this host can't run leaves the running one in place.
-   host.check(name, &bytes).map_err(Error::Wasm)?;
+   let checked = host.check(name, &bytes).map_err(Error::Wasm)?;
    let choices = wasm::choices(&state.choices_path(), name).map_err(Error::Wasm)?;
    std::fs::create_dir_all(&dir).map_err(io_error(&dir))?;
    atomic_file::replace(&pending, &bytes).map_err(io_error(&pending))?;
@@ -808,7 +818,7 @@ pub fn save_wasm(name: &str, bytes: Vec<u8>) -> Result<(), Error> {
    if let Some(mut engine) = engine() {
       engine.hand_over(name);
    }
-   if let Err(err) = host.load(name, bytes, choices) {
+   if let Err(err) = host.load_checked(name, bytes, choices, checked) {
       let _ = std::fs::remove_file(&pending);
       return Err(Error::Wasm(err));
    }

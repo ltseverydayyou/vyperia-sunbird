@@ -32,3 +32,11 @@ See [the per-plugin matrix](CROSS-PLATFORM-MATRIX.md) and [the verification chec
 ## Release scope
 
 Windows x64: 64 catalog entries. Android ARM64: 64 bundled ports, with 58 listed as available for this platform. Six desktop-only ports remain unavailable; full native behavior is not verified for every listed port. Android Read All rate-limit recovery passed simulated batch tests; a complete live bulk acknowledgement was not performed. The Android package uses the upstream public Phoenix test signing identity, not a private production signing key. Existing installations must have the same signer to update in place.
+
+## Windows plugin browser hotfix (same v0.1.7 release)
+
+- Catalog installs run on an exclusive background worker, with visible download, verification, permission and installation states.
+- Desktop settings render from a non-blocking plugin snapshot while the JavaScript engine is busy.
+- Reuse the validated platform manifest for up to five minutes; explicit Refresh invalidates the cache. Plugin SHA-256 and permission checks still apply.
+- Reuse the validated WASM component instead of checking it twice. Shared mobile source improvements are not yet included in the published Android APK.
+- Three simulated contention/cache tests and 73 existing regression tests passed. Live interaction on the final Windows binary remains to be verified.

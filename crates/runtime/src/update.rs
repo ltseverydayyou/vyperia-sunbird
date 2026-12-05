@@ -24,6 +24,7 @@ use std::{
       PoisonError,
    },
    thread,
+   time::{Duration, Instant},
 };
 
 use sha2::Digest;
@@ -109,7 +110,45 @@ fn release_id(value: &str) -> bool {
 fn fetch_site() -> Result<Site, String> {
    let target = platform_feed();
    let body = crate::fetch::get(&feed_url(target)).map_err(|err| err.to_string())?;
-   Site::parse(&body, target)
+   let site = Site::parse(&body, target)?;
+   if target.is_some() {
+      remember_catalog_site(&site);
+   }
+   Ok(site)
+}
+
+const CATALOG_TTL: Duration = Duration::from_secs(300);
+
+#[derive(Default)]
+struct ManifestCache {
+   entry: Option<(Instant, Site)>,
+}
+
+impl ManifestCache {
+   fn get(&self, target: &str, now: Instant) -> Option<Site> {
+      let (at, site) = self.entry.as_ref()?;
+      (site.target.as_deref() == Some(target)
+         && now.saturating_duration_since(*at) < CATALOG_TTL)
+         .then(|| site.clone())
+   }
+}
+
+static CATALOG_SITE: Mutex<ManifestCache> = Mutex::new(ManifestCache { entry: None });
+
+fn remember_catalog_site(site: &Site) {
+   CATALOG_SITE.lock().unwrap_or_else(PoisonError::into_inner).entry =
+      Some((Instant::now(), site.clone()));
+}
+
+fn catalog_site() -> Result<Site, String> {
+   if let Some(target) = platform_feed() {
+      let cached = CATALOG_SITE.lock().unwrap_or_else(PoisonError::into_inner)
+         .get(target, Instant::now());
+      if let Some(site) = cached {
+         return Ok(site);
+      }
+   }
+   fetch_site()
 }
 
 impl Site {
@@ -361,13 +400,23 @@ pub fn catalog() -> Catalog {
 /// Fetches the site's plugin list in the background, unless it is loaded or
 /// on its way. A failed fetch is retried on the next call.
 pub fn fetch_catalog() {
+   load_catalog(false);
+}
+
+pub fn refresh_catalog() {
+   CATALOG_SITE.lock().unwrap_or_else(PoisonError::into_inner).entry = None;
+   load_catalog(true);
+}
+
+fn load_catalog(force: bool) {
    {
       let mut catalog = CATALOG.lock().unwrap_or_else(PoisonError::into_inner);
-      if matches!(*catalog, Catalog::Loading | Catalog::Loaded(_)) {
+      if matches!(*catalog, Catalog::Loading) || (!force && matches!(*catalog, Catalog::Loaded(_))) {
          return;
       }
       *catalog = Catalog::Loading;
    }
+   crate::refresh_settings();
    thread::spawn(|| {
       if let Some(target) = platform_feed() {
          let scoped = fetch_platform_catalog(target);
@@ -416,6 +465,7 @@ fn fetch_platform_catalog(target: &str) -> Catalog {
       .map_err(|err| err.to_string())
       .and_then(|body| {
          let site = Site::parse(&body, Some(target))?;
+         remember_catalog_site(&site);
          if let Some(path) = &cache
             && let Err(err) = atomic_file::replace(path, &body)
          {
@@ -438,7 +488,7 @@ fn fetch_platform_catalog(target: &str) -> Catalog {
 /// Installs a plugin the site lists.
 pub fn install_listed(name: &str) -> Result<crate::installer::Installed, crate::Error> {
    if platform_feed().is_some() {
-      return install_from_platform(name);
+      return install_from_platform(name, |_| {});
    }
    if let Some(version) = found().and_then(|update| update.loader) {
       return Err(crate::Error::LoaderOutdated { version });
@@ -450,21 +500,117 @@ pub fn install_listed(name: &str) -> Result<crate::installer::Installed, crate::
    crate::install(&format!("{ASSETS}plugins/{name}.{extension}"))
 }
 
-fn install_from_platform(name: &str) -> Result<crate::installer::Installed, crate::Error> {
+#[derive(Clone)]
+pub struct CatalogActivity {
+   pub name: String,
+   pub phase: &'static str,
+}
+
+static CATALOG_INSTALL: Mutex<Option<CatalogActivity>> = Mutex::new(None);
+
+pub fn catalog_activity() -> Option<CatalogActivity> {
+   CATALOG_INSTALL.lock().unwrap_or_else(PoisonError::into_inner).clone()
+}
+
+fn catalog_phase(phase: &'static str, slot: &Slot, name: &str) {
+   if let Some(active) = CATALOG_INSTALL.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
+      if active.phase == phase {
+         return;
+      }
+      active.phase = phase;
+   }
+   slot.step(format!("{phase} {name}..."));
+}
+
+struct CatalogInstall;
+
+impl Drop for CatalogInstall {
+   fn drop(&mut self) {
+      *CATALOG_INSTALL.lock().unwrap_or_else(PoisonError::into_inner) = None;
+      crate::refresh_settings();
+   }
+}
+
+pub fn install_listed_async(name: String) {
+   let started = start_catalog_job(name, |name, slot| {
+      let began = Instant::now();
+      let result = if platform_feed().is_some() {
+         install_from_platform(name, |phase| catalog_phase(phase, slot, name))
+      } else {
+         install_listed(name)
+      };
+      match result {
+         Ok(installed) => {
+            log::info!("catalog: {installed} in {:?}", began.elapsed());
+            installed.to_string()
+         },
+         Err(err) => {
+            log::warn!("catalog: install {name}: {err}");
+            format!("Install failed: {err}")
+         },
+      }
+   });
+   match started {
+      Ok(true) => {},
+      Ok(false) => crate::toast("Another plugin installation or update is in progress"),
+      Err(err) => {
+         log::error!("catalog install worker: {err}");
+         crate::toast("Could not start plugin installation");
+      },
+   }
+}
+
+fn start_catalog_job(
+   name: String,
+   work: impl FnOnce(&str, &Slot) -> String + Send + 'static,
+) -> io::Result<bool> {
+   // Claim the activity first; never hold its lock across a redraw.
+   {
+      let mut active = CATALOG_INSTALL.lock().unwrap_or_else(PoisonError::into_inner);
+      if active.is_some() {
+         return Ok(false);
+      }
+      *active = Some(CatalogActivity { name: name.clone(), phase: "Downloading" });
+   }
+   let guard = CatalogInstall;
+   let Some(slot) = begin(format!("Downloading {name}...")) else {
+      return Ok(false);
+   };
+   thread::Builder::new().name("sunbird-catalog-install".to_owned()).spawn(move || {
+      let message = work(&name, &slot);
+      drop(guard);
+      slot.finish(Some(message.clone()));
+      crate::toast(&message);
+   })?;
+   Ok(true)
+}
+
+fn install_from_platform(
+   name: &str,
+   phase: impl Fn(&'static str),
+) -> Result<crate::installer::Installed, crate::Error> {
    let err = |message| crate::Error::CatalogInstall { name: name.to_owned(), message };
-   let site = fetch_site().map_err(err)?;
+   let site = catalog_site().map_err(err)?;
    let row = site.catalog.iter().find(|row| row.name == name)
       .ok_or_else(|| err("plugin is not listed for this platform".to_owned()))?;
    if site.requires_newer(name, VERSION) {
       return Err(crate::Error::LoaderOutdated { version: site.min_runtime[name].clone() });
    }
    let asset = format!("{name}.{}", if row.format == Format::Wasm { "wasm" } else { "js" });
+   phase("Downloading");
+   let began = Instant::now();
    let bytes = site.fetch(&asset).map_err(err)?;
+   log::info!("catalog: downloaded {asset} ({} bytes) in {:?}", bytes.len(), began.elapsed());
+   phase("Verifying");
    let fetched = decode_plugin(row.format, bytes).map_err(err)?;
    let adds = vet(name, &fetched).map_err(err)?;
-   if !adds.is_empty() && !allowed(name, &adds) {
-      return Err(err("kept the current plugin permissions".to_owned()));
+   if !adds.is_empty() {
+      phase("Awaiting permission");
+      if !allowed(name, &adds) {
+         return Err(err("kept the current plugin permissions".to_owned()));
+      }
    }
+   phase("Installing");
    let bytes = match fetched {
       Fetched::Js(source) => source.into_bytes(),
       Fetched::Wasm(bytes) => bytes,
@@ -1320,6 +1466,46 @@ mod tests {
       bad["release"] = "0.1.7".into();
       bad["sha256"] = serde_json::json!({});
       assert!(Site::parse(&serde_json::to_vec(&bad).unwrap(), Some("android-arm64")).is_err());
+   }
+
+   #[test]
+   fn slow_catalog_job_is_exclusive_and_does_not_block_caller() {
+      use std::sync::mpsc;
+      let (entered_tx, entered_rx) = mpsc::channel();
+      let (finish_tx, finish_rx) = mpsc::channel();
+      assert!(start_catalog_job("test-install".to_owned(), move |name, slot| {
+         catalog_phase("Verifying", slot, name);
+         entered_tx.send(()).unwrap();
+         finish_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+         "test finished".to_owned()
+      }).unwrap());
+      entered_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+      let active = catalog_activity().unwrap();
+      assert_eq!(active.name, "test-install");
+      assert_eq!(active.phase, "Verifying");
+      assert!(!start_catalog_job("other".to_owned(), |_, _| panic!("overlapping install")).unwrap());
+      assert!(busy());
+      finish_tx.send(()).unwrap();
+      let deadline = Instant::now() + Duration::from_secs(5);
+      while busy() || catalog_activity().is_some() {
+         assert!(Instant::now() < deadline);
+         thread::sleep(Duration::from_millis(5));
+      }
+      assert_eq!(status().as_deref(), Some("test finished"));
+   }
+
+   #[test]
+   fn manifest_cache_is_scoped_and_expires() {
+      let now = Instant::now();
+      let site = serde_json::from_value::<Site>(serde_json::json!({
+         "loader": "1", "target": "windows-x86_64", "release": "0.1.7", "plugins": {}
+      })).unwrap();
+      let cache = ManifestCache { entry: Some((now, site)) };
+      assert!(cache.get("windows-x86_64", now).is_some());
+      assert!(cache.get("android-arm64", now).is_none());
+      assert!(cache.get("windows-x86_64", now + CATALOG_TTL - Duration::from_secs(1)).is_some());
+      assert!(cache.get("windows-x86_64", now + CATALOG_TTL).is_none());
+      assert!(ManifestCache::default().get("windows-x86_64", now).is_none());
    }
 
    #[test]

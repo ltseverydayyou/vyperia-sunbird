@@ -439,6 +439,16 @@ impl Default for UiState {
 }
 
 static UI_STATE: LazyLock<Mutex<UiState>> = LazyLock::new(|| Mutex::new(UiState::default()));
+static PLUGIN_SNAPSHOT: Mutex<Vec<phoenix_runtime::PluginInfo>> = Mutex::new(Vec::new());
+
+fn plugins_for_render() -> Vec<phoenix_runtime::PluginInfo> {
+   if let Some(plugins) = phoenix_runtime::try_plugins() {
+      *PLUGIN_SNAPSHOT.lock().unwrap_or_else(PoisonError::into_inner) = plugins.clone();
+      plugins
+   } else {
+      PLUGIN_SNAPSHOT.lock().unwrap_or_else(PoisonError::into_inner).clone()
+   }
+}
 
 #[derive(Clone)]
 enum Action {
@@ -591,7 +601,7 @@ fn run(action: Action, window: *mut c_void, app: *mut c_void) {
                DiscordStep::Restart => discord::restart(),
             }
          },
-         Action::RefreshCatalog => update::fetch_catalog(),
+         Action::RefreshCatalog => update::refresh_catalog(),
          Action::EditPluginCode(name) => {
             let Some(source) = phoenix_runtime::source(&name) else {
                phoenix_ui_desktop::toast(&format!("Could not read source for {name}"));
@@ -625,20 +635,7 @@ fn run(action: Action, window: *mut c_void, app: *mut c_void) {
                log::warn!("sunbird settings: uninstall {name}: {err}");
             }
          },
-         Action::InstallCatalog(name) => {
-            std::thread::spawn(move || {
-               match update::install_listed(&name) {
-                  Ok(installed) => {
-                     log::info!("sunbird settings: {installed}");
-                     phoenix_ui_desktop::toast(&installed.to_string());
-                  },
-                  Err(err) => {
-                     log::warn!("sunbird settings: install {name}: {err}");
-                     phoenix_ui_desktop::toast(&format!("Install failed: {err}"));
-                  },
-               }
-            });
-         },
+         Action::InstallCatalog(name) => update::install_listed_async(name),
          _ => {},
       }
    });
@@ -2255,7 +2252,7 @@ pub fn render_sunbird_page(
       .unwrap_or_else(PoisonError::into_inner)
       .clone();
 
-   let plugins = phoenix_runtime::plugins();
+   let plugins = plugins_for_render();
    let enabled_count = plugins.iter().filter(|p| p.state.is_on()).count();
 
    let mut root = b.v_stack(16.0);
@@ -2753,6 +2750,7 @@ fn render_catalog_tab(
       Catalog::Loaded(items) => items,
    };
 
+   let installing = update::catalog_activity();
    let cards = items
       .iter()
       .filter(|item| {
@@ -2760,7 +2758,7 @@ fn render_catalog_tab(
             .is_none_or(|group| CatalogGroup::of(&item.name) == group)
             && matches_query(&item.name, Some(&item.description), &query)
       })
-      .map(|item| catalog_card(b, item, installed.contains(&item.name)))
+      .map(|item| catalog_card(b, item, installed.contains(&item.name), installing.as_ref()))
       .collect();
    render_grid(
       b,
@@ -2773,24 +2771,31 @@ fn render_catalog_tab(
 
 /// A site plugin's card: its name, description and note, and its install
 /// button after its desktop support tag.
-fn catalog_card(b: &Builder, item: &Listed, installed: bool) -> RawDiv {
+fn catalog_card(b: &Builder, item: &Listed, installed: bool, installing: Option<&update::CatalogActivity>) -> RawDiv {
    let mut desc = item.description.clone();
    if let Some(note) = item.warning.as_deref().filter(|note| !note.is_empty()) {
       desc.push_str(" · Note: ");
       desc.push_str(note);
    }
-   let controls = b.push_button(
-      b.h_row(0.0, false),
-      &format!("sunbird-cat-{}", item.name),
-      if installed { "Reinstall" } else { "Install" },
-      if installed {
-         BtnVariant::Secondary
+   let controls = if let Some(active) = installing {
+      let text = if active.name == item.name {
+         format!("{}...", active.phase)
+      } else if installed {
+         "Installed".to_owned()
       } else {
-         BtnVariant::Primary
-      },
-      BtnSize::Small,
-      Action::InstallCatalog(item.name.clone()),
-   );
+         "Wait".to_owned()
+      };
+      b.push_div(b.h_row(0.0, false), b.text_block(&text, ""))
+   } else {
+      b.push_button(
+         b.h_row(0.0, false),
+         &format!("sunbird-cat-{}", item.name),
+         if installed { "Reinstall" } else { "Install" },
+         if installed { BtnVariant::Secondary } else { BtnVariant::Primary },
+         BtnSize::Small,
+         Action::InstallCatalog(item.name.clone()),
+      )
+   };
    let badge = b.compat_badge(DesktopCompat::of(&item.name));
    grid_card(b, &item.name, &desc, badge, controls)
 }
@@ -2865,7 +2870,7 @@ fn page_button(
 /// A plugin's modal: what it is and reaches, its actions, and its settings
 /// while it is on.
 fn plugin_page(name: &str) -> Option<PageModalSpec> {
-   let plugin = phoenix_runtime::plugins()
+   let plugin = plugins_for_render()
       .into_iter()
       .find(|p| p.name == name)?;
    let mut sections = Vec::new();

@@ -297,7 +297,7 @@ pub fn start() {
             job,
             Job::Press(_) | Job::Submit(_) | Job::Picked(_) | Job::Refresh
          )
-         .then(phoenix_runtime::plugins);
+         .then(phoenix_runtime::try_plugins).flatten();
          let ops = {
             let mut state = settings();
             if let Some(plugins) = plugins {

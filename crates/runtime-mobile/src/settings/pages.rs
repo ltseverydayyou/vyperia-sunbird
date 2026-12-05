@@ -295,13 +295,18 @@ fn listed_rows(plugins: &[PluginInfo], query: &str) -> Vec<Tree> {
       },
       Catalog::Loaded(listed) => listed,
    };
+   let installing = phoenix_runtime::update::catalog_activity();
    let mut matches: Vec<_> = listed.iter().enumerate()
       .filter(|(_, row)| matches_query(&row.name, Some(&row.description), query))
       .map(|(index, row)| {
          let existing = plugins.iter().position(|plugin| plugin.name == row.name);
          let press = existing.map_or(Press::Listed(index), Press::OpenPlugin);
-         button_row(&row.name, if existing.is_some() { super::ICON_CHECK } else { ICON_PLUGIN },
-            Some(press), true)
+         let label = if let Some(active) = installing.as_ref().filter(|active| active.name == row.name) {
+            format!("{} - {}...", row.name, active.phase)
+         } else { row.name.clone() };
+         let available = existing.is_some() || installing.is_none();
+         button_row(&label, if existing.is_some() { super::ICON_CHECK } else { ICON_PLUGIN },
+            available.then_some(press), available)
       })
       .collect();
    if matches.is_empty() {

@@ -238,7 +238,7 @@ fn listed(index: usize) {
    if settings().plugins.iter().any(|other| other.name == plugin.name) {
       return;
    }
-   installed(phoenix_runtime::update::install_listed(&plugin.name), &plugin.name);
+   phoenix_runtime::update::install_listed_async(plugin.name.clone());
 }
 
 fn uninstalled(name: &str, outcome: phoenix_runtime::Uninstalled) -> String {
