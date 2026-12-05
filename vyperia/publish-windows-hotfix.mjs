@@ -48,7 +48,7 @@ try {
   write(join(dest,"version.json"),legacy);
   verifyPlatformFeed(win,target,version);
   verifyPlatformFeed(android,"android-arm64",version);
-  const changed = git("status","--porcelain").split(/\r?\n/).filter(Boolean).map(line=>line.slice(3).replaceAll("\\","/"));
+  const changed = git("diff","--name-only").split(/\r?\n/).filter(Boolean);
   const allowed = ["plugins/"+loader,"plugins/"+launcher,"version.json","platforms/"+target+"/plugins/"+loader,"platforms/"+target+"/plugins/"+launcher,"platforms/"+target+"/version.json"].map(p=>"releases/"+version+"/"+p);
   if (!changed.length || changed.some(p=>!allowed.includes(p))) throw new Error("Unexpected Pages changes: "+changed.join(", "));
   git("add","--all");
