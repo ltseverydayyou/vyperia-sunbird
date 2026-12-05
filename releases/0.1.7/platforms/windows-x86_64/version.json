@@ -1,0 +1,495 @@
+{
+  "target": "windows-x86_64",
+  "release": "0.1.7",
+  "loader": "2026.12.05.1915-a3da5d8",
+  "loader_crcs": {
+    "phoenix-windows-x86_64.dll": 2035345101
+  },
+  "launcher_crcs": {
+    "sunbird-windows-x86_64.exe": 2820077250
+  },
+  "plugins": {
+    "vyperia-anonymise-file-names": 442480193,
+    "vyperia-clear-urls": 1579921939,
+    "vyperia-client-theme": 1232586002,
+    "vyperia-copy-emoji-markdown": 3785508711,
+    "vyperia-copy-file-contents": 2616088611,
+    "vyperia-copy-sticker-links": 1932293202,
+    "vyperia-copy-user-urls": 2477242947,
+    "vyperia-custom-commands": 3403393031,
+    "vyperia-disable-call-idle": 3505316836,
+    "vyperia-force-owner-crown": 1264508123,
+    "vyperia-friend-invites": 2803267745,
+    "vyperia-friends-since": 2161860822,
+    "vyperia-image-filename": 2351885915,
+    "vyperia-image-link": 1753309542,
+    "vyperia-member-count": 3648328482,
+    "vyperia-message-click-actions": 4219551896,
+    "vyperia-message-latency": 1798383575,
+    "vyperia-message-link-embeds": 3795531349,
+    "vyperia-mutual-group-dms": 1394903096,
+    "vyperia-no-pending-count": 4077959372,
+    "vyperia-no-profile-themes": 751270436,
+    "vyperia-no-reply-mention": 824344538,
+    "vyperia-platform-indicators": 797303334,
+    "vyperia-preview-message": 3524303776,
+    "vyperia-quick-delete": 3387183921,
+    "vyperia-quick-mention": 2148016181,
+    "vyperia-reply-timestamp": 473229776,
+    "vyperia-reverse-image-search": 2120013899,
+    "vyperia-role-color-everywhere": 1454137437,
+    "vyperia-send-timestamps": 1484522895,
+    "vyperia-server-info": 3493215067,
+    "vyperia-show-connections": 3280798598,
+    "vyperia-show-me-your-name": 2709210662,
+    "vyperia-show-timeout-duration": 2991366874,
+    "vyperia-silent-message-toggle": 830059842,
+    "vyperia-silent-typing": 3196888550,
+    "vyperia-sort-friend-requests": 1121190753,
+    "vyperia-text-replace": 92228909,
+    "vyperia-unindent": 2037218652,
+    "vyperia-user-messages-pronouns": 2258148407,
+    "vyperia-user-voice-show": 1581625477,
+    "vyperia-valid-reply": 3024766016,
+    "vyperia-view-icons": 3003640543,
+    "vyperia-view-raw": 257134036,
+    "vyperia-voice-download": 308758978,
+    "vyperia-who-reacted": 1209070679
+  },
+  "wasm_plugins": {
+    "vyperia-always-expand-roles": 3339527740,
+    "vyperia-blur-nsfw": 260961065,
+    "vyperia-call-timer": 2604146126,
+    "vyperia-dearrow": 3003109250,
+    "vyperia-message-logger": 2427222512,
+    "vyperia-more-quick-reactions": 1745725015,
+    "vyperia-no-blocked-messages": 1954156332,
+    "vyperia-permissions-viewer": 2711944700,
+    "vyperia-pin-dms": 3245255765,
+    "vyperia-read-all-notifications-button": 2700166938,
+    "vyperia-relationship-notifier": 3924998064,
+    "vyperia-review-db": 1167069270,
+    "vyperia-server-list-indicators": 1763328513,
+    "vyperia-spotify-crack": 2309484649,
+    "vyperia-translate": 3041611554,
+    "vyperia-typing-indicator": 2899728035,
+    "vyperia-unsuppress-embeds": 4100839345,
+    "vyperia-valid-user": 1465624080,
+    "PinDMs": 2459243125,
+    "valid-user": 1560204981
+  },
+  "min_runtime": {
+    "vyperia-always-expand-roles": "2026.12.05.1915-a3da5d8",
+    "vyperia-anonymise-file-names": "2026.12.05.1915-a3da5d8",
+    "vyperia-blur-nsfw": "2026.12.05.1915-a3da5d8",
+    "vyperia-call-timer": "2026.12.05.1915-a3da5d8",
+    "vyperia-clear-urls": "2026.12.05.1915-a3da5d8",
+    "vyperia-client-theme": "2026.12.05.1915-a3da5d8",
+    "vyperia-copy-emoji-markdown": "2026.12.05.1915-a3da5d8",
+    "vyperia-copy-file-contents": "2026.12.05.1915-a3da5d8",
+    "vyperia-copy-sticker-links": "2026.12.05.1915-a3da5d8",
+    "vyperia-copy-user-urls": "2026.12.05.1915-a3da5d8",
+    "vyperia-custom-commands": "2026.12.05.1915-a3da5d8",
+    "vyperia-dearrow": "2026.12.05.1915-a3da5d8",
+    "vyperia-disable-call-idle": "2026.12.05.1915-a3da5d8",
+    "vyperia-force-owner-crown": "2026.12.05.1915-a3da5d8",
+    "vyperia-friend-invites": "2026.12.05.1915-a3da5d8",
+    "vyperia-friends-since": "2026.12.05.1915-a3da5d8",
+    "vyperia-image-filename": "2026.12.05.1915-a3da5d8",
+    "vyperia-image-link": "2026.12.05.1915-a3da5d8",
+    "vyperia-member-count": "2026.12.05.1915-a3da5d8",
+    "vyperia-message-click-actions": "2026.12.05.1915-a3da5d8",
+    "vyperia-message-latency": "2026.12.05.1915-a3da5d8",
+    "vyperia-message-link-embeds": "2026.12.05.1915-a3da5d8",
+    "vyperia-message-logger": "2026.12.05.1915-a3da5d8",
+    "vyperia-more-quick-reactions": "2026.12.05.1915-a3da5d8",
+    "vyperia-mutual-group-dms": "2026.12.05.1915-a3da5d8",
+    "vyperia-no-blocked-messages": "2026.12.05.1915-a3da5d8",
+    "vyperia-no-pending-count": "2026.12.05.1915-a3da5d8",
+    "vyperia-no-profile-themes": "2026.12.05.1915-a3da5d8",
+    "vyperia-no-reply-mention": "2026.12.05.1915-a3da5d8",
+    "vyperia-permissions-viewer": "2026.12.05.1915-a3da5d8",
+    "vyperia-pin-dms": "2026.12.05.1915-a3da5d8",
+    "vyperia-platform-indicators": "2026.12.05.1915-a3da5d8",
+    "vyperia-preview-message": "2026.12.05.1915-a3da5d8",
+    "vyperia-quick-delete": "2026.12.05.1915-a3da5d8",
+    "vyperia-quick-mention": "2026.12.05.1915-a3da5d8",
+    "vyperia-read-all-notifications-button": "2026.12.05.1915-a3da5d8",
+    "vyperia-relationship-notifier": "2026.12.05.1915-a3da5d8",
+    "vyperia-reply-timestamp": "2026.12.05.1915-a3da5d8",
+    "vyperia-reverse-image-search": "2026.12.05.1915-a3da5d8",
+    "vyperia-review-db": "2026.12.05.1915-a3da5d8",
+    "vyperia-role-color-everywhere": "2026.12.05.1915-a3da5d8",
+    "vyperia-send-timestamps": "2026.12.05.1915-a3da5d8",
+    "vyperia-server-info": "2026.12.05.1915-a3da5d8",
+    "vyperia-server-list-indicators": "2026.12.05.1915-a3da5d8",
+    "vyperia-show-connections": "2026.12.05.1915-a3da5d8",
+    "vyperia-show-me-your-name": "2026.12.05.1915-a3da5d8",
+    "vyperia-show-timeout-duration": "2026.12.05.1915-a3da5d8",
+    "vyperia-silent-message-toggle": "2026.12.05.1915-a3da5d8",
+    "vyperia-silent-typing": "2026.12.05.1915-a3da5d8",
+    "vyperia-sort-friend-requests": "2026.12.05.1915-a3da5d8",
+    "vyperia-spotify-crack": "2026.12.05.1915-a3da5d8",
+    "vyperia-text-replace": "2026.12.05.1915-a3da5d8",
+    "vyperia-translate": "2026.12.05.1915-a3da5d8",
+    "vyperia-typing-indicator": "2026.12.05.1915-a3da5d8",
+    "vyperia-unindent": "2026.12.05.1915-a3da5d8",
+    "vyperia-unsuppress-embeds": "2026.12.05.1915-a3da5d8",
+    "vyperia-user-messages-pronouns": "2026.12.05.1915-a3da5d8",
+    "vyperia-user-voice-show": "2026.12.05.1915-a3da5d8",
+    "vyperia-valid-reply": "2026.12.05.1915-a3da5d8",
+    "vyperia-valid-user": "2026.12.05.1915-a3da5d8",
+    "vyperia-view-icons": "2026.12.05.1915-a3da5d8",
+    "vyperia-view-raw": "2026.12.05.1915-a3da5d8",
+    "vyperia-voice-download": "2026.12.05.1915-a3da5d8",
+    "vyperia-who-reacted": "2026.12.05.1915-a3da5d8",
+    "PinDMs": "2026.12.05.1915-a3da5d8",
+    "valid-user": "2026.12.05.1915-a3da5d8"
+  },
+  "sha256": {
+    "phoenix-windows-x86_64.dll": "3066b07e2735a621fc2bb41f57ec2f1e565a35fbaececc309dcff1488d7a479d",
+    "vyperia-always-expand-roles.wasm": "924862f3acd1fe26c33534914afc4d5fe879cb98198fd22ef01ba656e1b6d254",
+    "vyperia-anonymise-file-names.js": "4fad9c651d3af43ca9babe739262b5201b99b0af09f5320fe9c07357862889ec",
+    "vyperia-blur-nsfw.wasm": "b48f37043130941d2fe09e5d31065b7f400a9651500170118265a8c619ab02b8",
+    "vyperia-call-timer.wasm": "d2223100eab300ab45586afa1696884db0e03e96d31485ee92aaefd0d071634b",
+    "vyperia-clear-urls.js": "3da4d72be576179a254116cac9b1839e4daa2ee8478483d97f5a73abcc6a3cf8",
+    "vyperia-client-theme.js": "b118d31fc6bf37e2fc553c47e37a6e0ef42968fbcf354cdc7aacb860135f3684",
+    "vyperia-copy-emoji-markdown.js": "e0b74cca5e2de4f4bce21f60efb37849a9e0a4d382e1ab5e06ededf1d418e278",
+    "vyperia-copy-file-contents.js": "23c50c2644c8be63165dd21dbe2153fde8e3b14bf4e81e01a3d508e7672cefcf",
+    "vyperia-copy-sticker-links.js": "81f2429e52aab500c0822b47fdd5c6611b647b7c76f9eac4065b540e0dde3853",
+    "vyperia-copy-user-urls.js": "ef4b32d1614a78acaf8e4c6e423190cbdd2506f1dec9fd571e8d180d12a308dd",
+    "vyperia-custom-commands.js": "09ccb2dbe69ebcfe023bb7855ab99d676e6fa6f6508182441b25e416d1c1caf0",
+    "vyperia-dearrow.wasm": "ef2a8cd236ffd92c57488cec3c95accfb18c8c7ec66f2318786354905ebc1b72",
+    "vyperia-disable-call-idle.js": "cc72b289ee93a06d18e688c5452b287450b26d3b03533952cbacd84ab2ce0ba8",
+    "vyperia-force-owner-crown.js": "97d58c04a7597ae4f7ffca4d543cd220f99739bd49ccf3e8c6c11ba9b4df0b94",
+    "vyperia-friend-invites.js": "4c6bb55ffe392234346f4a2b8299d729af1798c05d7d9e52428d1f25b29f45a7",
+    "vyperia-friends-since.js": "387d4aca1c7ae76ab61ae498a3178a2cc90246729e63dcf19a45a87e21909803",
+    "vyperia-image-filename.js": "06de19e9700ad59b17e20121510ee55f2c6d7268c19dcd37f17417a9090642a4",
+    "vyperia-image-link.js": "bd98bcfdd6e3ec8576ffa4adfd73137b0f2e732699330ea892b4c1aff04b3973",
+    "vyperia-member-count.js": "6a2c539b120b394509ef649dc10d60e23dee86b49344b5492eaf10c6903906c7",
+    "vyperia-message-click-actions.js": "8defd73db237d80ca4513eceec94513d464653df9c6c6e5d3fd81a261eb98fe1",
+    "vyperia-message-latency.js": "4e2db9cfe26d69fc75670681b98317c99eb4fc53c57137642545cbfc188a4d23",
+    "vyperia-message-link-embeds.js": "5614038275936e606df2ba3d39ca5c37de7bb9661eecebb28fbe032b51b5eba9",
+    "vyperia-message-logger.wasm": "8a851a6c45b2e623ba3c8287298340b3bca0397e838372a6f378024067ef357f",
+    "vyperia-more-quick-reactions.wasm": "d0d3d9571cddca0112d10e24dcfdc28ebd5eb7808fb8d9b90744e3eb98d1c77f",
+    "vyperia-mutual-group-dms.js": "fb019f08f5f1f2e7a33a84486871f037d4041460ec8aa0b1cbb42ee06ccefb29",
+    "vyperia-no-blocked-messages.wasm": "554470a53c130626887652a8d9f76b0d497c0ba9e28a5b2c8af2970ea128a4c2",
+    "vyperia-no-pending-count.js": "2f928380f63085b9c95a53bc910d57f9d9ec94d934189d84ee0bdd2da7fd7a79",
+    "vyperia-no-profile-themes.js": "4715c27d2eba3d92cdf279f9196a7c9227e5135ac570d956a1e016ef250f1cdb",
+    "vyperia-no-reply-mention.js": "df773ef2d7fae9072f32b60f80de6c383bc16c0a3dd4daf1af1d25f8a22116ba",
+    "vyperia-permissions-viewer.wasm": "cca80587e055debbda49f667da52db378f25ed3f6bc42bdd6391b76d2156aed4",
+    "vyperia-pin-dms.wasm": "6e94ace559727dc5494bb5ccb1104aadaa41cc30600a2596d4ec34f70aef50b1",
+    "vyperia-platform-indicators.js": "a53cedc7f00a49f4bb5e16c01ee2c050f9b20f53dc41fabc415196d7d2174ceb",
+    "vyperia-preview-message.js": "d7a1b6f58b3f914fae188eacc379b4a718b43b51bd1a5bf90e3e532811b3974a",
+    "vyperia-quick-delete.js": "88e4ee01dcd518524f0b268bb9ee441dbacea5bfb1f67e614ccd00791a590bd0",
+    "vyperia-quick-mention.js": "b7ff831cab9bc2296fecab5e3c081dc8ffdcfe5c20fc41bea22335c780b556a0",
+    "vyperia-read-all-notifications-button.wasm": "af650a04d5c609ee9c30e1fa24a5f2ebb9b23b6e0ab94687757a3b5fb76d822b",
+    "vyperia-relationship-notifier.wasm": "a8acc014e14204367bacd450c3d4f1510dea7f93082dbe837dae3933869940b7",
+    "vyperia-reply-timestamp.js": "6056f46b1653feee020ceaa1823350167e71560025256affb337f320bc34c54c",
+    "vyperia-reverse-image-search.js": "b12d0d08b06bf5cfad160519a72e90abd364bec093e6371fb1d06a3085c459a0",
+    "vyperia-review-db.wasm": "9b440a77d33f0251ee75ff63258b653242ece703f3fdd4d6ca1455f6f987a5f2",
+    "vyperia-role-color-everywhere.js": "e2c73b07a3b3c5fe7c12da38257dbfe856eecab0660f76abb34cb7313ea0f2c0",
+    "vyperia-send-timestamps.js": "75f8cc66c45626faeab5c9c122c8ab49a986740cce50ac83391d829b79cba5e9",
+    "vyperia-server-info.js": "4826c779ecb98207c78b1cc676d06d7521a66a54fa6c255adbd4347028ce27ee",
+    "vyperia-server-list-indicators.wasm": "4f58d43556a76927c34845b6ccb0eeb43f07fafde733b9e288378262e61f0e61",
+    "vyperia-show-connections.js": "7d5a09ced19e657b76b80749d379adc5a55582867d3d035b61057dc43bf1b5f4",
+    "vyperia-show-me-your-name.js": "bdde13bf106a66b7b222fa7923965d80e0c7964da2d955b08d9c8325a85e7ea4",
+    "vyperia-show-timeout-duration.js": "4ec1bd2430bd5bbe09dad4cbd85e67b35446f67cb8e3e74e88f1b236572b7c20",
+    "vyperia-silent-message-toggle.js": "a2575f20fe5feb2841d28806d013156b5abfcb12fbbdd2891175f5d2952a7a18",
+    "vyperia-silent-typing.js": "eca6b74331d9afb026fcd415d973ade655b132fc447d1fd909329f7cc720a389",
+    "vyperia-sort-friend-requests.js": "7e6d0f3a914cfc378b4178d96dcffc4377e0d7bb0c4c60cdb678195b142b1fdb",
+    "vyperia-spotify-crack.wasm": "bd18ea16b2a7714f31e12d4587b6914842f821ae2d4cf10efbd7431fc7d1af06",
+    "vyperia-text-replace.js": "65a187007b5391e9d05d810124a7cfa59c311d86a2d66ec000b6b3ba4572dc1e",
+    "vyperia-translate.wasm": "828f1a9f19713f6eda33d397cbb7229f463187e39f2005fdd2b471671d306167",
+    "vyperia-typing-indicator.wasm": "2388b4621ff01b5a7887b3515b543ce67333b279665aa19bb6a5aa13e682054f",
+    "vyperia-unindent.js": "5090d4df50109a8c765e3ae641049c988e3c9759e02f84fb2d6fcf70810f8a0c",
+    "vyperia-unsuppress-embeds.wasm": "c88be464c997d7ed62f37e44bba6cdb9ea947fe0374148f5a52fb188211dbd57",
+    "vyperia-user-messages-pronouns.js": "4502107806022e51d9f634799cd26860d966f5d620cb389e6f34f96726a2477c",
+    "vyperia-user-voice-show.js": "d2a776b3e3639c0a35bf6e0e87fc5566b9293d32e86073c8f24354f8d5043d06",
+    "vyperia-valid-reply.js": "167b5f58fb6e624fa74a3cba92c7b5113251d8c33ff602b8af372d7837d63c33",
+    "vyperia-valid-user.wasm": "1c8e2f41ba5735c2b62b1c2a98b44498ae78e1aeadd68a4419538b49e70b9aa8",
+    "vyperia-view-icons.js": "abd37255c45ce1493ac49459ebee01f3856ddc7b23db2e9cacef9fb57d544ee8",
+    "vyperia-view-raw.js": "2614beadfbd9719069726d8d2da3745b5a20893b0ab647c96de93f62253e582c",
+    "vyperia-voice-download.js": "0603c6edaa7288cf30427a6b74eadeac3b10a80f5779c8569a33e2f60f2d656a",
+    "vyperia-who-reacted.js": "079abcd389ed84a04bf73814f8439f18cbc4828facbe9c84019f19032b77ad09",
+    "PinDMs.wasm": "6a006563fd9702a7a49256543e37611954fce82e47fa9588c9bef4b46d23b6a1",
+    "valid-user.wasm": "10e2a213fdebacd9babf4984f1afa1f5aa0a2e0c796bfaa5299b41eb94199920",
+    "sunbird-windows-x86_64.exe": "49df207f87b0ebfcb00320499d09d0ffb8e69eac4ca6edd721edad2402d74cca"
+  },
+  "catalog": [
+    {
+      "name": "vyperia-always-expand-roles",
+      "description": "Port to Discord Phoenix (Rust). Original by Chloe (https://discord.com/users/1084592643784331324).",
+      "format": "wasm"
+    },
+    {
+      "name": "vyperia-anonymise-file-names",
+      "description": "Port to Discord Phoenix (Rust). Original by fawn (https://discord.com/users/336678828233588736)."
+    },
+    {
+      "name": "vyperia-blur-nsfw",
+      "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560).",
+      "format": "wasm"
+    },
+    {
+      "name": "vyperia-call-timer",
+      "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560).",
+      "format": "wasm"
+    },
+    {
+      "name": "vyperia-clear-urls",
+      "description": "Port to Discord Phoenix (Rust). Original by adryd (https://github.com/Vendicated/Vencord/blob/392d76fe6fb49f95edf5493cbcb687693338c541/src/plugins/clearURLs/index.ts), thororen (https://discord.com/users/848339671629299742)."
+    },
+    {
+      "name": "vyperia-client-theme",
+      "description": "Port to Discord Phoenix (Rust). Original by Nuckyz (https://discord.com/users/235834946571337729)."
+    },
+    {
+      "name": "vyperia-copy-emoji-markdown",
+      "description": "Port to Discord Phoenix (Rust). Original by Happy enderman (https://discord.com/users/1083437693347827764), Vishnya (https://discord.com/users/282541644484575233)."
+    },
+    {
+      "name": "vyperia-copy-file-contents",
+      "description": "Port to Discord Phoenix (Rust). Original by Obsidian (https://discord.com/users/683171006717755446), Nuckyz (https://discord.com/users/235834946571337729)."
+    },
+    {
+      "name": "vyperia-copy-sticker-links",
+      "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560), byeoon (https://discord.com/users/1167275288036655133)."
+    },
+    {
+      "name": "vyperia-copy-user-urls",
+      "description": "Port to Discord Phoenix (Rust). Original by castdrian (https://discord.com/users/224617799434108928)."
+    },
+    {
+      "name": "vyperia-custom-commands",
+      "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560), Luny (https://discord.com/users/821472922140803112)."
+    },
+    {
+      "name": "vyperia-dearrow",
+      "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560).",
+      "format": "wasm"
+    },
+    {
+      "name": "vyperia-disable-call-idle",
+      "description": "Port to Discord Phoenix (Rust). Original by Nuckyz (https://discord.com/users/235834946571337729)."
+    },
+    {
+      "name": "vyperia-force-owner-crown",
+      "description": "Port to Discord Phoenix (Rust). Original by D3SOX (https://discord.com/users/201052085641281538), Nickyux (https://discord.com/users/427146305651998721)."
+    },
+    {
+      "name": "vyperia-friend-invites",
+      "description": "Port to Discord Phoenix (Rust). Original by afn (https://discord.com/users/420043923822608384), Dziurwa (https://discord.com/users/1001086404203389018)."
+    },
+    {
+      "name": "vyperia-friends-since",
+      "description": "Port to Discord Phoenix (Rust). Original by Elvyra (https://discord.com/users/708275751816003615), Antti (https://discord.com/users/312974985876471810)."
+    },
+    {
+      "name": "vyperia-image-filename",
+      "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560)."
+    },
+    {
+      "name": "vyperia-image-link",
+      "description": "Port to Discord Phoenix (Rust). Original by Kyuuhachi (https://discord.com/users/236588665420251137), Sqaaakoi (https://discord.com/users/259558259491340288)."
+    },
+    {
+      "name": "vyperia-member-count",
+      "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560), Commandtechno (https://discord.com/users/296776625432035328), Apexo (https://discord.com/users/228548952687902720)."
+    },
+    {
+      "name": "vyperia-message-click-actions",
+      "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560)."
+    },
+    {
+      "name": "vyperia-message-latency",
+      "description": "Port to Discord Phoenix (Rust). Original by arHSM (https://discord.com/users/841509053422632990)."
+    },
+    {
+      "name": "vyperia-message-link-embeds",
+      "description": "Port to Discord Phoenix (Rust). Original by sunnie (https://discord.com/users/406028027768733696), V (https://discord.com/users/343383572805058560), RyanCaoDev (https://discord.com/users/952235800110694471)."
+    },
+    {
+      "name": "vyperia-message-logger",
+      "description": "Port to Discord Phoenix (Rust). Original by rushii (https://discord.com/users/295190422244950017), V (https://discord.com/users/343383572805058560), AutumnVN (https://discord.com/users/393694671383166998), Nickyux (https://discord.com/users/427146305651998721), Kyuuhachi (https://discord.com/users/236588665420251137).",
+      "format": "wasm"
+    },
+    {
+      "name": "vyperia-more-quick-reactions",
+      "description": "Port to Discord Phoenix (Rust). Original by i am me (https://discord.com/users/984392761929256980).",
+      "format": "wasm"
+    },
+    {
+      "name": "vyperia-mutual-group-dms",
+      "description": "Port to Discord Phoenix (Rust). Original by amia (https://discord.com/users/142007603549962240)."
+    },
+    {
+      "name": "vyperia-no-blocked-messages",
+      "description": "Port to Discord Phoenix (Rust). Original by rushii (https://discord.com/users/295190422244950017), Samu (https://discord.com/users/702973430449832038), jamesbt365 (https://discord.com/users/158567567487795200).",
+      "format": "wasm"
+    },
+    {
+      "name": "vyperia-no-pending-count",
+      "description": "Port to Discord Phoenix (Rust). Original by amia (https://discord.com/users/142007603549962240)."
+    },
+    {
+      "name": "vyperia-no-profile-themes",
+      "description": "Port to Discord Phoenix (Rust). Original by TheKodeToad (https://discord.com/users/706152404072267788)."
+    },
+    {
+      "name": "vyperia-no-reply-mention",
+      "description": "Port to Discord Phoenix (Rust). Original by DustyAngel47 (https://discord.com/users/714583473804935238), rae (https://discord.com/users/1398136199503282277), pylix (https://discord.com/users/492949202121261067), outfoxxed (https://discord.com/users/837425748435796060)."
+    },
+    {
+      "name": "vyperia-permissions-viewer",
+      "description": "Port to Discord Phoenix (Rust). Original by Nuckyz (https://discord.com/users/235834946571337729), V (https://discord.com/users/343383572805058560).",
+      "format": "wasm"
+    },
+    {
+      "name": "vyperia-pin-dms",
+      "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560), Syncxv (https://discord.com/users/549244932213309442).",
+      "format": "wasm"
+    },
+    {
+      "name": "vyperia-platform-indicators",
+      "description": "Port to Discord Phoenix (Rust). Original by kemo (https://discord.com/users/715746190813298788), sunnie (https://discord.com/users/406028027768733696), Nuckyz (https://discord.com/users/235834946571337729), V (https://discord.com/users/343383572805058560)."
+    },
+    {
+      "name": "vyperia-preview-message",
+      "description": "Port to Discord Phoenix (Rust). Original by Syncxv (https://discord.com/users/549244932213309442)."
+    },
+    {
+      "name": "vyperia-quick-delete",
+      "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560)."
+    },
+    {
+      "name": "vyperia-quick-mention",
+      "description": "Port to Discord Phoenix (Rust). Original by kemo (https://discord.com/users/715746190813298788)."
+    },
+    {
+      "name": "vyperia-read-all-notifications-button",
+      "description": "Port to Discord Phoenix (Rust). Original by kemo (https://discord.com/users/715746190813298788).",
+      "format": "wasm"
+    },
+    {
+      "name": "vyperia-relationship-notifier",
+      "description": "Port to Discord Phoenix (Rust). Original by nick (https://discord.com/users/347884694408265729).",
+      "format": "wasm"
+    },
+    {
+      "name": "vyperia-reply-timestamp",
+      "description": "Port to Discord Phoenix (Rust). Original by Kyuuhachi (https://discord.com/users/236588665420251137)."
+    },
+    {
+      "name": "vyperia-reverse-image-search",
+      "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560), Nuckyz (https://discord.com/users/235834946571337729)."
+    },
+    {
+      "name": "vyperia-review-db",
+      "description": "Port to Discord Phoenix (Rust). Original by mantikafasi (https://discord.com/users/287555395151593473), V (https://discord.com/users/343383572805058560).",
+      "format": "wasm"
+    },
+    {
+      "name": "vyperia-role-color-everywhere",
+      "description": "Port to Discord Phoenix (Rust). Original by King Fish (https://discord.com/users/499400512559382538), lewisakura (https://discord.com/users/96269247411400704), AutumnVN (https://discord.com/users/393694671383166998), Kyuuhachi (https://discord.com/users/236588665420251137), jamesbt365 (https://discord.com/users/158567567487795200)."
+    },
+    {
+      "name": "vyperia-send-timestamps",
+      "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560), \\\\GGTyler\\\\ (https://discord.com/users/143117463788191746), Grzesiek11 (https://discord.com/users/368475654662127616)."
+    },
+    {
+      "name": "vyperia-server-info",
+      "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560), Nuckyz (https://discord.com/users/235834946571337729)."
+    },
+    {
+      "name": "vyperia-server-list-indicators",
+      "description": "Port to Discord Phoenix (Rust). Original by dzshn (https://discord.com/users/310449948011528192).",
+      "format": "wasm"
+    },
+    {
+      "name": "vyperia-show-connections",
+      "description": "Port to Discord Phoenix (Rust). Original by TheKodeToad (https://discord.com/users/706152404072267788)."
+    },
+    {
+      "name": "vyperia-show-me-your-name",
+      "description": "Port to Discord Phoenix (Rust). Original by Rini (https://discord.com/users/1079479184478441643), TheKodeToad (https://discord.com/users/706152404072267788), rae (https://discord.com/users/1398136199503282277)."
+    },
+    {
+      "name": "vyperia-show-timeout-duration",
+      "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560), Sqaaakoi (https://discord.com/users/259558259491340288)."
+    },
+    {
+      "name": "vyperia-silent-message-toggle",
+      "description": "Port to Discord Phoenix (Rust). Original by Nuckyz (https://discord.com/users/235834946571337729), CatNoir (https://discord.com/users/260371016348336128)."
+    },
+    {
+      "name": "vyperia-silent-typing",
+      "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560), Rini (https://discord.com/users/1079479184478441643), Im_Banana (https://discord.com/users/635250116688871425)."
+    },
+    {
+      "name": "vyperia-sort-friend-requests",
+      "description": "Port to Discord Phoenix (Rust). Original by Megumin (https://discord.com/users/545581357812678656)."
+    },
+    {
+      "name": "vyperia-spotify-crack",
+      "description": "Port to Discord Phoenix (Rust). Original by Cynosphere (https://discord.com/users/150745989836308480), Nuckyz (https://discord.com/users/235834946571337729).",
+      "format": "wasm"
+    },
+    {
+      "name": "vyperia-text-replace",
+      "description": "Port to Discord Phoenix (Rust). Original by AutumnVN (https://discord.com/users/393694671383166998), TheKodeToad (https://discord.com/users/706152404072267788)."
+    },
+    {
+      "name": "vyperia-translate",
+      "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560), AshtonMemer (https://discord.com/users/373657230530052099).",
+      "format": "wasm"
+    },
+    {
+      "name": "vyperia-typing-indicator",
+      "description": "Port to Discord Phoenix (Rust). Original by Nuckyz (https://discord.com/users/235834946571337729), fawn (https://discord.com/users/336678828233588736), Sqaaakoi (https://discord.com/users/259558259491340288).",
+      "format": "wasm"
+    },
+    {
+      "name": "vyperia-unindent",
+      "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560)."
+    },
+    {
+      "name": "vyperia-unsuppress-embeds",
+      "description": "Port to Discord Phoenix (Rust). Original by rad (https://discord.com/users/610945092504780823), HypedDomi (https://discord.com/users/354191516979429376).",
+      "format": "wasm"
+    },
+    {
+      "name": "vyperia-user-messages-pronouns",
+      "description": "Port to Discord Phoenix (Rust). Original by Tyman (https://discord.com/users/487443883127472129), TheKodeToad (https://discord.com/users/706152404072267788), V (https://discord.com/users/343383572805058560), Elvyra (https://discord.com/users/708275751816003615)."
+    },
+    {
+      "name": "vyperia-user-voice-show",
+      "description": "Port to Discord Phoenix (Rust). Original by Nuckyz (https://discord.com/users/235834946571337729), LordElias (https://discord.com/users/319460781567639554)."
+    },
+    {
+      "name": "vyperia-valid-reply",
+      "description": "Port to Discord Phoenix (Rust). Original by newwares (https://discord.com/users/421405303951851520)."
+    },
+    {
+      "name": "vyperia-valid-user",
+      "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560), Dolfies (https://discord.com/users/852892297661906993).",
+      "format": "wasm"
+    },
+    {
+      "name": "vyperia-view-icons",
+      "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560), TheKodeToad (https://discord.com/users/706152404072267788), Nuckyz (https://discord.com/users/235834946571337729), verticalsync. (https://discord.com/users/1207087393929171095)."
+    },
+    {
+      "name": "vyperia-view-raw",
+      "description": "Port to Discord Phoenix (Rust). Original by King Fish (https://discord.com/users/499400512559382538), V (https://discord.com/users/343383572805058560), rad (https://discord.com/users/610945092504780823), lillith <3 (https://discord.com/users/799319081723232267)."
+    },
+    {
+      "name": "vyperia-voice-download",
+      "description": "Port to Discord Phoenix (Rust). Original by puv (https://discord.com/users/469441552251355137)."
+    },
+    {
+      "name": "vyperia-who-reacted",
+      "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560), Kanna (https://discord.com/users/317728561106518019), newwares (https://discord.com/users/421405303951851520)."
+    }
+  ]
+}
