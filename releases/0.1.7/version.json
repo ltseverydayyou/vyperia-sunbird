@@ -1,7 +1,7 @@
 {
-  "loader": "2026.12.05.1915-a3da5d8",
+  "loader": "2026.12.05.2052-4df3ada",
   "loader_crcs": {
-    "phoenix-windows-x86_64.dll": 2035345101
+    "phoenix-windows-x86_64.dll": 3015071208
   },
   "launcher_crcs": {
     "sunbird-windows-x86_64.exe": 2820077250
@@ -77,7 +77,7 @@
     "vyperia-valid-user": 1465624080
   },
   "sha256": {
-    "phoenix-windows-x86_64.dll": "3066b07e2735a621fc2bb41f57ec2f1e565a35fbaececc309dcff1488d7a479d",
+    "phoenix-windows-x86_64.dll": "8f149af7fac77edea2d915bae74ced78782867f5c0ef98e42fcef029f131f4c1",
     "vyperia-always-expand-roles.wasm": "924862f3acd1fe26c33534914afc4d5fe879cb98198fd22ef01ba656e1b6d254",
     "vyperia-anonymise-file-names.js": "4fad9c651d3af43ca9babe739262b5201b99b0af09f5320fe9c07357862889ec",
     "vyperia-blur-nsfw.wasm": "b48f37043130941d2fe09e5d31065b7f400a9651500170118265a8c619ab02b8",
