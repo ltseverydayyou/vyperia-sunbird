@@ -1170,10 +1170,13 @@ dependencies = [
 name = "phoenix-inject"
 version = "0.6.7"
 dependencies = [
+ "brotli-decompressor",
  "crc32fast",
  "misstep",
  "serde_json",
  "sha2 0.11.3",
+ "tar",
+ "windows-sys",
 ]
 
 [[package]]

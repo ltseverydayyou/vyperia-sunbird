@@ -334,6 +334,22 @@ pub fn download(url: &str, dest: &Path, limit: Duration) -> misstep::Result<()> 
    Ok(file.flush().context("writing the download")?)
 }
 
+pub fn download_package(
+   url: &str, dest: &Path, size: usize, mut progress: impl FnMut(usize),
+) -> misstep::Result<()> {
+   let mut file = BufWriter::new(File::create(dest).context("creating Phoenix download")?);
+   let mut done = 0;
+   get(url, Duration::from_secs(900), size, |chunk| {
+      file.write_all(chunk).context("writing Phoenix download")?;
+      done += chunk.len();
+      progress(done);
+      Ok(())
+   })?;
+   file.flush().context("writing Phoenix download")?;
+   if done != size { misstep::bail!("Incomplete Phoenix download: {done} of {size} bytes"); }
+   Ok(())
+}
+
 struct Target<'url> {
    secure: bool,
    host:   &'url str,

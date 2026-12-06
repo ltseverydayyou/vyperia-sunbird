@@ -40,3 +40,17 @@ Windows x64: 64 catalog entries. Android ARM64: 64 bundled ports, with 58 listed
 - Reuse the validated platform manifest for up to five minutes; explicit Refresh invalidates the cache. Plugin SHA-256 and permission checks still apply.
 - Reuse the validated WASM component instead of checking it twice. Shared mobile source improvements are not yet included in the published Android APK.
 - Three simulated contention/cache tests and 73 existing regression tests passed. Live interaction on the final Windows binary remains to be verified.
+
+## Windows Phoenix 2498 compatibility update
+
+- Native PinDMs now recognizes validated Windows x64 layouts for Phoenix 0.1.0.2383 and 0.1.0.2498, including their different DM cache offsets. The runtime verifies function boundaries, calls, literal references and hookable entries before installing; other builds retain the fallback.
+- Settings now names unavailable patches instead of displaying only a count.
+- Offline sigscan passed native DM grouping on both exact executable builds; 2383 passed all locators. On 2498 the attachment-favorite and poster locators still fail. All 73 plugin/feed regression tests passed and the optimized candidate built. Live native DM interaction on 2498 subsequently passed the checks below.
+
+- Live test on December 6, 2026: upgraded the installed Phoenix application to the verified 2498 distribution while retaining account and plugin data; launched the local candidate explicitly. Native PinDMs placement, pin and unpin, real row relocation, category collapse/expand, and existing category color rendered correctly. The temporary test pin was removed. Server rail controls and platform indicators rendered; an existing catalog plugin reinstalled successfully. Patch Health reported only favorite_media unavailable. The older application binaries are backed up. A separate local test shortcut preserves the candidate without changing automatic update preferences; the compatibility candidate was initially tested separately from the public launcher.
+
+## Native Windows installer and boot screen update
+
+- Native Win32 installer shows the installed and published Sunbird runtime versions, installed Phoenix version and newest supported feed entry. Stay remembers a specific offered build; Update downloads the exact pinned distribution, verifies its size and SHA-256, safely extracts files and applies it with rollback on file-swap failure. Previously downloaded valid staged builds remain selectable when offline. An already newer Phoenix is never downgraded. The setup page can be reopened with --setup; --update-only remains silent and updates Sunbird only.
+- Dark native startup window displays actual phases and Phoenix download percentages; it waits for a visible Discord window after launch, with a bounded timeout. Yellow Android adaptive-icon artwork is reused in seven EXE icon sizes and in shortcuts. The launcher checks both feeds concurrently and reuses the already fetched Sunbird manifest.
+- Verification: 18 launcher tests plus the separately run real-package 2383-to-2498 upgrade test passed. Both version-selection states were exercised in live windows; Stay forwarded to the existing current client and Cancel closed the older-build fixture without installing anything. Full fresh network installation was not exercised end-to-end. Local test shortcuts use the patched runtime explicitly. Android remains on its original v0.1.7 build.

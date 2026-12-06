@@ -201,7 +201,15 @@ fn create(
 /// The Start Menu and Desktop shortcuts, and a Start Menu one for access gate
 /// only, for when the runtime crashes on a Discord build it doesn't know yet.
 /// Adds them when missing, or removes them.
-pub fn sync(local: &Path, launcher: &Path, remove: bool) -> misstep::Result<()> {
+pub fn sync(_local: &Path, launcher: &Path, remove: bool) -> misstep::Result<()> {
+   sync_links(launcher, remove, false)
+}
+
+pub fn refresh(launcher: &Path) -> misstep::Result<()> {
+   sync_links(launcher, false, true)
+}
+
+fn sync_links(launcher: &Path, remove: bool, existing_only: bool) -> misstep::Result<()> {
    let programs = known_folder(&FOLDER_PROGRAMS)?;
    let desktop = known_folder(&FOLDER_DESKTOP)?;
    let links = [
@@ -214,6 +222,11 @@ pub fn sync(local: &Path, launcher: &Path, remove: bool) -> misstep::Result<()> 
          desktop.join("Vyperia Sunbird.lnk"),
          "",
          "Discord with Vyperia Sunbird",
+      ),
+      (
+         programs.join("Vyperia Sunbird Setup.lnk"),
+         "--setup",
+         "Check Sunbird and Phoenix versions",
       ),
       (
          programs.join("Vyperia Sunbird (access gate only).lnk"),
@@ -233,11 +246,10 @@ pub fn sync(local: &Path, launcher: &Path, remove: bool) -> misstep::Result<()> 
       unsafe { CoInitializeEx(ptr::null_mut(), APARTMENT_THREADED) },
       "CoInitializeEx",
    )?;
-   let app = local.join(r"DiscordPhoenix\app");
-   let icon = crate::discord::client(&app).unwrap_or_else(|| app.join("Discord.exe"));
+   let icon = launcher;
    for (lnk, args, description) in &links {
-      if !lnk.exists() {
-         create(lnk, launcher, args, description, &icon)?;
+      if !existing_only || lnk.is_file() || *args == "--setup" {
+         create(lnk, launcher, args, description, icon)?;
       }
    }
    Ok(())

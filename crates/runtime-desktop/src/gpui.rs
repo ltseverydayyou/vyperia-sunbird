@@ -2360,10 +2360,11 @@ fn render_header(b: &Builder, total: usize, enabled: usize) -> RawDiv {
    // What is wrong or waiting, then where the console is. A healthy build shows
    // only the console chip, so the row never crowds the title.
    let mut chips = b.h_row(8.0, false);
-   let failed = crate::health::snapshot().feature_failures().len();
+   let failures = crate::health::snapshot().feature_failures();
+   let failed = failures.len();
    if failed > 0 {
-      let plural = if failed == 1 { "patch" } else { "patches" };
-      let label = format!("{failed} {plural} off on this Discord build");
+      let names = failures.iter().map(|patch| patch.name).collect::<Vec<_>>().join(", ");
+      let label = format!("Unavailable patches: {names}");
       if let Some(chip) = b.chip(&label, danger, 0.16) {
          chips = b.push_div(chips, chip);
       }

@@ -50,35 +50,42 @@ fn packaged(app: &Path) -> Option<PathBuf> {
 /// Moves the newest staged build into `app` when it is newer than the
 /// installed Discord, which must be closed. A failed move puts every file
 /// back.
-pub fn apply(home: &Path, app: &Path) -> misstep::Result<()> {
-   let Ok(entries) = fs::read_dir(home.join("discord")) else {
-      return Ok(());
-   };
-   // Unpacking writes `<version>.partial`, which doesn't parse.
-   let newest = entries
-      .flatten()
-      .filter(|entry| entry.path().is_dir())
-      .filter_map(|entry| Some((parts(entry.file_name().to_str()?)?, entry.path())))
-      .max_by(|a, b| a.0.cmp(&b.0));
-   let Some((version, staged)) = newest else {
-      return Ok(());
-   };
+pub fn apply(home: &Path, app: &Path, selected: &str) -> misstep::Result<()> {
+   let version = parts(selected).ok_or_else(|| std::io::Error::other("Invalid Phoenix version"))?;
+   let staged = home.join("discord").join(selected);
    let old = client(app);
-   if old
-      .as_ref()
-      .and_then(|exe| installed(exe))
-      .is_none_or(|installed| installed < version)
-   {
-      swap(&staged, app)?;
-      // A renamed executable leaves the old one, which nothing updates.
-      if let Some(old) = old
-         && client(app).is_some_and(|new| new != old)
-      {
-         let _ = fs::remove_file(old);
-      }
+   if old.as_ref().and_then(|exe| installed(exe)).is_some_and(|have| have >= version) {
+      return Ok(());
    }
-   let _ = fs::remove_dir_all(&staged);
+   if client(&staged).and_then(|exe| installed(&exe)) != Some(version) {
+      misstep::bail!("Staged Phoenix executable does not match the selected version");
+   }
+   apply_staged(&staged, app, old)
+}
+
+fn apply_staged(staged: &Path, app: &Path, old: Option<PathBuf>) -> misstep::Result<()> {
+   swap(staged, app)?;
+   if let Some(old) = old && client(app).is_some_and(|new| new != old) {
+      let _ = fs::remove_file(old);
+   }
+   let _ = fs::remove_dir_all(staged);
    Ok(())
+}
+
+pub fn staged_version(home: &Path) -> Option<String> {
+   fs::read_dir(home.join("discord")).ok()?.flatten()
+      .filter(|entry| entry.path().is_dir())
+      .filter_map(|entry| {
+         let name = entry.file_name().into_string().ok()?;
+         let parsed = parts(&name)?;
+         (parsed.len() == 4 && version(&entry.path()).as_deref() == Some(&name))
+            .then_some((parsed, name))
+      })
+      .max_by(|a, b| a.0.cmp(&b.0)).map(|(_, name)| name)
+}
+
+pub fn version(app: &Path) -> Option<String> {
+   Some(installed(&client(app)?)?.iter().map(u32::to_string).collect::<Vec<_>>().join("."))
 }
 
 fn swap(staged: &Path, app: &Path) -> misstep::Result<()> {
@@ -142,12 +149,12 @@ fn walk(dir: &Path, rel: &Path, files: &mut Vec<PathBuf>) -> io::Result<()> {
 }
 
 /// A dotted version's numbers, `None` when it is not one.
-fn parts(version: &str) -> Option<Vec<u32>> {
+pub fn parts(version: &str) -> Option<Vec<u32>> {
    version.split('.').map(|part| part.parse().ok()).collect()
 }
 
 /// `exe`'s file version, from its version resource.
-fn installed(exe: &Path) -> Option<Vec<u32>> {
+pub fn installed(exe: &Path) -> Option<Vec<u32>> {
    #[link(name = "version")]
    unsafe extern "system" {
       fn GetFileVersionInfoSizeW(name: *const u16, handle: *mut u32) -> u32;
@@ -243,7 +250,9 @@ mod tests {
       fs::create_dir_all(&app).unwrap();
       fs::write(staged.join("DiscordDevelopment.exe"), "new").unwrap();
       fs::write(app.join("Discord.exe"), "old").unwrap();
-      apply(&home, &app).unwrap();
+      assert!(apply(&home, &app, "0.1.0.2498").is_err());
+      assert_eq!(fs::read_to_string(app.join("Discord.exe")).unwrap(), "old");
+      apply_staged(&staged, &app, client(&app)).unwrap();
       assert!(!app.join("Discord.exe").exists());
       assert_eq!(client(&app), Some(app.join("DiscordDevelopment.exe")));
       // A later build names its executable.

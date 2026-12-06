@@ -4,7 +4,7 @@ Vencord plugin ports for Discord Phoenix. Each port uses Sunbird's plugin API an
 
 ## Install
 
-Quit Discord Phoenix and run the [Vyperia Sunbird Windows x64 launcher](https://vyperia-sunbird-cb9185.gitlab.io/plugins/sunbird-windows-x86_64.exe). After it starts Phoenix, open **Settings → Sunbird → Install plugins** and choose the ports you want. The launcher, runtime, update manifest and complete plugin catalog are served directly by [Vyperia Sunbird Pages](https://vyperia-sunbird-cb9185.gitlab.io/).
+Run the [Vyperia Sunbird Windows x64 installer and launcher](https://vyperia-sunbird-cb9185.gitlab.io/plugins/sunbird-windows-x86_64.exe). The installer displays the installed and published Sunbird and Phoenix builds. Select Stay to retain your current Phoenix, or Update to install the pinned newer build after reviewing compatibility notes. The new startup window reports download and startup progress. After it starts Phoenix, open **Settings → Sunbird → Install plugins** and choose the ports you want. The launcher, runtime, update manifest and complete plugin catalog are served directly by [Vyperia Sunbird Pages](https://vyperia-sunbird-cb9185.gitlab.io/).
 
 To migrate from a release-based Vyperia launcher, quit Phoenix and run the Pages launcher once. Existing plugins and settings are retained.
 
@@ -17,7 +17,9 @@ Start-Process (Join-Path $env:LOCALAPPDATA 'Vyperia Sunbird\sunbird.exe')
 
 To use the ports with an existing Sunbird launcher, extract the plugin pack from the release. Run `install-windows.ps1` to copy the pack, or choose **Settings → Sunbird → Install from file** for a single `dist/vyperia-*.js` or `dist/vyperia-*.wasm` bundle. Reopen Phoenix if it was running during the copy. Enable the plugins you want in **Settings → Sunbird**. If an equivalent stock plugin is already installed, turn it off before enabling the Vyperia port. Both stock and Vyperia ValidUser receive the embed-mention fix; enable only one.
 
-The [compatibility table](COMPATIBILITY.md) lists the ports, their stock replacements, and features that still need Phoenix support. The catalog includes native PinDMs for Windows Phoenix `0.1.0.2383` and ReviewDB in user profiles and server channel headers.
+The [compatibility table](COMPATIBILITY.md) lists the ports, their stock replacements, and features that still need Phoenix support. The catalog includes native PinDMs for Windows Phoenix `0.1.0.2383` and `0.1.0.2498` and ReviewDB in user profiles and server channel headers.
+
+Reopen the installer using the Start Menu's **Vyperia Sunbird Setup** shortcut or the launcher's `--setup` argument. `--update-only` remains a silent Sunbird-only update. Native media favoriting has a known limitation on Phoenix 2498.
 
 ## Android ARM64
 

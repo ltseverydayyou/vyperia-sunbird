@@ -52,7 +52,7 @@ try {
   const allowed = ["plugins/"+loader,"plugins/"+launcher,"version.json","platforms/"+target+"/plugins/"+loader,"platforms/"+target+"/plugins/"+launcher,"platforms/"+target+"/version.json"].map(p=>"releases/"+version+"/"+p);
   if (!changed.length || changed.some(p=>!allowed.includes(p))) throw new Error("Unexpected Pages changes: "+changed.join(", "));
   git("add","--all");
-  git("commit","-m","pages: refresh Windows "+version+" plugin browser hotfix");
+  git("commit","-m","pages: refresh Windows "+version+" launcher/runtime update");
   git("push","origin","catalog-pages");
   console.log(JSON.stringify({commit:git("rev-parse","HEAD"),loader:next.loader,sha256:next.sha256[loader],launcherSha256:next.sha256[launcher],changed}));
 } finally { rmSync(tmp,{recursive:true,force:true}); }

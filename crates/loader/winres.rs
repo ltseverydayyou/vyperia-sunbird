@@ -54,6 +54,14 @@ pub fn embed(kind: Kind, file_name: &str, description: &str, manifest: Option<&s
       resource(&mut res, RT_MANIFEST, manifest.as_bytes());
    }
 
+   if matches!(kind, Kind::App) {
+      let icon = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap()).join("assets/sunbird.ico");
+      println!("cargo:rerun-if-changed={}", icon.display());
+      if icon.is_file() {
+         let ico = fs::read(icon).expect("reading application icon");
+         add_icon(&mut res, &ico);
+      }
+   }
    let out = PathBuf::from(env::var("OUT_DIR").expect("cargo sets OUT_DIR"));
    let res_path = out.join("resources.res");
    fs::write(&res_path, &res).expect("writing resources.res");
@@ -90,12 +98,16 @@ fn pad(bytes: &mut Vec<u8>) {
 
 /// A `.res` entry with ID 1 and language en-US.
 fn resource(res: &mut Vec<u8>, kind: u16, data: &[u8]) {
+   resource_id(res, kind, 1, data);
+}
+
+fn resource_id(res: &mut Vec<u8>, kind: u16, id: u16, data: &[u8]) {
    let size = u32::try_from(data.len()).expect("a resource under 4 GiB");
    let header = [
       size,
       32,
       0xFFFF | u32::from(kind) << 16,
-      0xFFFF | 1 << 16,
+      0xFFFF | u32::from(id) << 16,
       0,
       0x0409_0030,
       0,
@@ -104,6 +116,23 @@ fn resource(res: &mut Vec<u8>, kind: u16, data: &[u8]) {
    res.extend(header.iter().flat_map(|word| word.to_le_bytes()));
    res.extend_from_slice(data);
    pad(res);
+}
+
+fn add_icon(res: &mut Vec<u8>, ico: &[u8]) {
+   assert!(ico.starts_with(&[0, 0, 1, 0]));
+   let count = u16::from_le_bytes(ico[4..6].try_into().unwrap());
+   let mut group = ico[..6].to_vec();
+   for i in 0..count {
+      let at = 6 + usize::from(i) * 16;
+      let entry = &ico[at..at + 16];
+      let size = u32::from_le_bytes(entry[8..12].try_into().unwrap()) as usize;
+      let offset = u32::from_le_bytes(entry[12..16].try_into().unwrap()) as usize;
+      let id = i + 1;
+      resource_id(res, 3, id, &ico[offset..offset+size]);
+      group.extend_from_slice(&entry[..12]);
+      group.extend_from_slice(&id.to_le_bytes());
+   }
+   resource(res, 14, &group);
 }
 
 fn utf16(text: &str) -> Vec<u8> {

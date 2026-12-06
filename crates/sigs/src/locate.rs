@@ -715,6 +715,18 @@ pub const LOCATORS: &[Locator] = &[
    },
    #[cfg(desktop_locators)]
    Locator {
+      name:     "native DM grouping",
+      families: DESKTOP,
+      run:      |ix| {
+         if ix.isa != (Isa::X86_64 { win64: true }) {
+            return Ok("Windows x64 only".to_owned());
+         }
+         rows::native_dm(ix.image, rows::dm_row(ix)?, rail::list(ix)?)
+            .map(|found| format!("{found:x?}"))
+      },
+   },
+   #[cfg(desktop_locators)]
+   Locator {
       name:     "message row",
       families: DESKTOP,
       run:      |ix| message::message_row(ix).map(|row| format!("{row:x?}")),

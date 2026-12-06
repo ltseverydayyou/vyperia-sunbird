@@ -16,6 +16,8 @@
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+#[cfg(windows)] mod boot;
+#[cfg(windows)] mod setup;
 #[cfg(windows)] mod discord;
 #[cfg(windows)] mod http;
 #[cfg(windows)] mod shortcuts;
@@ -390,7 +392,8 @@ mod windows {
       // launcher an in-app restart starts don't inherit it.
       unsafe { env::remove_var(SELF_UPDATED) };
       let mut args = env::args_os().skip(1).peekable();
-      if let Some(pid) = wait_pid(&mut args)? {
+      let restart_pid = wait_pid(&mut args)?;
+      if let Some(pid) = restart_pid {
          wait_for_exit(pid, Duration::from_secs(15));
       }
       if args.peek().is_some_and(|arg| arg == "--uninstall") {
@@ -398,9 +401,10 @@ mod windows {
          return Ok(());
       }
       if args.peek().is_some_and(|arg| arg == "--update-only") {
-         let _ = install(&local, &home, self_updated, true)?;
+         let _ = install(&local, &home, self_updated, true, None)?;
          return Ok(());
       }
+      let force_setup = args.next_if(|arg| arg == "--setup").is_some();
       let mut no_runtime = false;
       while args
          .next_if(|arg| arg == "--no-runtime" || arg == "--gate-only")
@@ -409,12 +413,7 @@ mod windows {
          no_runtime = true;
       }
       let app = local.join("DiscordPhoenix").join("app");
-      let Some(exe) = crate::discord::client(&app) else {
-         misstep::bail!(
-            "Discord Phoenix is not installed in {}. Install it first, then open Sunbird again.",
-            app.display()
-         );
-      };
+      let old_exe = crate::discord::client(&app);
       let explicit = args.next_if(|arg| {
          Path::new(arg)
             .extension()
@@ -426,6 +425,68 @@ mod windows {
       {
          no_runtime = true;
       }
+      let boot = crate::boot::Boot::new();
+      let base = site()?;
+      let current = crate::discord::version(&app);
+      let runtime_path = explicit.as_ref().map(PathBuf::from).unwrap_or_else(|| home.join("phoenix.dll"));
+      let installed_runtime = runtime_marker(&runtime_path)
+         .or_else(|| runtime_path.is_file().then(|| "Unknown build".to_owned()));
+      let (manifest, distro) = thread::scope(|scope| {
+         let feed = scope.spawn(|| crate::setup::fetch(&base).ok());
+         let manifest = crate::http::text(&format!("{base}/version.json"), Duration::from_secs(8)).ok();
+         (manifest, feed.join().unwrap_or(None))
+      });
+      let remote = manifest.as_deref().and_then(loader_version).map(str::to_owned);
+      let staged = crate::discord::staged_version(&home);
+      let latest = distro.as_ref().map(|d| d.version.clone()).or_else(|| staged.clone());
+      let can_update = crate::setup::newer(current.as_deref(), latest.as_deref());
+      let hold = home.join("phoenix-stay.txt");
+      let held = latest.as_deref().is_some_and(|v|
+         fs::read_to_string(&hold).is_ok_and(|saved| saved.trim() == v));
+      let can_stay = old_exe.is_some();
+      let note = if can_update {
+         if latest.as_deref() == Some("0.1.0.2498") {
+            "Phoenix 2498 is available. Native media favoriting has known limitations; some plugins require the compatibility-patched runtime. Stay keeps your current build."
+         } else if distro.is_none() {
+            "A previously downloaded Phoenix build is ready. The online feed is unavailable. Some plugins may be incompatible after updating."
+         } else {
+            "A newer Phoenix build is available. Native plugin compatibility is not guaranteed. Stay keeps your current build until a newer version is offered."
+         }
+      } else if latest.is_none() {
+         "Phoenix update feed is unavailable. You can stay on your installed build; no Phoenix update will be applied."
+      } else {
+         if current.as_deref() == Some("0.1.0.2498") {
+            "Phoenix is up to date. The 2498 build has known native media-favorite limitations. Other compatibility depends on the loaded Sunbird runtime."
+         } else {
+            "Your Phoenix is current or newer than the feed. Native plugin compatibility is checked when Sunbird starts; some features may be unavailable."
+         }
+      };
+      boot.versions(crate::boot::Versions {
+         sunbird: installed_runtime.unwrap_or_else(|| "Not installed".to_owned()),
+         remote: remote.unwrap_or_else(|| "Unavailable".to_owned()),
+         current: current.unwrap_or_else(|| "Not installed".to_owned()),
+         latest: latest.clone().map(|v| if distro.is_none() {format!("{v} (staged)")} else {v}).unwrap_or_else(|| "Unavailable".to_owned()),
+         note: note.to_owned(),
+         can_stay,
+         can_update,
+      });
+      let ask_choice = force_setup || (can_update && (!held || restart_pid.is_some()))
+         || !can_stay || !home.join("phoenix.dll").is_file() && explicit.is_none();
+      let selected = if ask_choice {
+         match boot.choose() {
+            crate::boot::Choice::Stay => {
+               if can_update && let Some(v) = &latest {
+                  fs::create_dir_all(&home)?;
+                  fs::write(&hold, v)?;
+               }
+               None
+            },
+            crate::boot::Choice::Update if can_update => latest.as_deref(),
+            crate::boot::Choice::Update | crate::boot::Choice::Cancel => return Ok(()),
+         }
+      } else { None };
+      if !can_stay && selected.is_none() { return Ok(()); }
+      boot.phase("Preparing Sunbird runtime...", None);
       let launcher = if explicit.is_some() {
          env::current_exe()?
       } else {
@@ -433,7 +494,7 @@ mod windows {
       };
       let dll = if let Some(path) = &explicit {
          PathBuf::from(path)
-      } else if let Some(dll) = install(&local, &home, self_updated, false)? {
+      } else if let Some(dll) = install(&local, &home, self_updated, false, Some(manifest.as_deref()))? {
          dll
       } else {
          return Ok(());
@@ -444,13 +505,22 @@ mod windows {
       args.next_if(|arg| arg == "--");
       let args: Vec<OsString> = args.collect();
 
-      // A second Discord hands off to the running one and exits, so Sunbird
-      // would never run in the Discord the user sees.
-      let open = running(&exe);
+      if let Some(version) = selected {
+         if let Some(distro) = &distro {
+            crate::setup::stage(&home, distro, &boot)?;
+         } else if staged.as_deref() != Some(version) {
+            misstep::bail!("The selected Phoenix package is unavailable");
+         }
+      }
+      boot.phase("Checking running Phoenix processes...", None);
+      // A second Discord hands off to the running one and exits.
+      let open = old_exe.as_ref().map_or_else(Vec::new, |exe| running(exe));
       if !open.is_empty() {
          let dll_name = dll.file_name().unwrap_or_default();
          let with_sunbird = open.iter().any(|&(_, pid)| has_module(pid, dll_name));
-         let restart = if no_runtime {
+         let restart = if selected.is_some() {
+            ask("Restart Discord to apply the selected Phoenix update? Any active call will end.")
+         } else if no_runtime {
             ask(
                "Discord is already running.\n\nRestart it without the Sunbird plugin runtime? A \
                 call you are in will end.",
@@ -478,21 +548,28 @@ mod windows {
          }
          if !restart {
             // Brings the running Discord forward, or leaves it as the user chose.
-            if with_sunbird {
-               Command::new(&exe).args(&args).current_dir(&app).spawn()?;
+            if with_sunbird && let Some(exe) = &old_exe {
+               Command::new(exe).args(&args).current_dir(&app).spawn()?;
             }
             return Ok(());
          }
       }
 
-      let _ = crate::discord::apply(&home, &app);
-      // An update may have renamed the executable.
-      let exe = crate::discord::client(&app).unwrap_or(exe);
+      if let Some(selected) = selected {
+         boot.phase("Installing selected Phoenix build...", None);
+         crate::discord::apply(&home, &app, selected)?;
+         let _ = fs::remove_file(&hold);
+      }
+      let exe = crate::discord::client(&app).context("Phoenix installation has no executable.")?;
       set_restart_env(&launcher, explicit.as_ref().map(|_| dll.as_path()), no_runtime);
-      launch(&exe, &app, &dll, &args).context(
+      boot.phase("Launching Discord Phoenix...", None);
+      let pid = launch(&exe, &app, &dll, &args).context(
          "Sunbird couldn't start Discord. If an antivirus blocked it, allow Sunbird and open it \
           again.",
-      )
+      )?;
+      boot.phase("Waiting for the Discord window...", None);
+      wait_for_window(pid);
+      Ok(())
    }
 
    fn set_restart_env(launcher: &Path, explicit_dll: Option<&Path>, no_runtime: bool) {
@@ -505,8 +582,8 @@ mod windows {
          restart_args.push(u16::from(b' '));
       }
       restart_args.extend("--".encode_utf16());
-      // SAFETY: the launcher is single-threaded. Discord and its restart helper
-      // inherit these settings with the rest of the environment.
+      // SAFETY: Windows supports concurrent environment updates. Discord and
+      // its restart helper inherit these settings.
       unsafe {
          env::set_var("SUNBIRD_RESTART_EXE", launcher);
          env::set_var("SUNBIRD_RESTART_ARGS", OsString::from_wide(&restart_args));
@@ -521,7 +598,7 @@ mod windows {
       app: &Path,
       dll: &Path,
       args: &[OsString],
-   ) -> misstep::Result<()> {
+   ) -> misstep::Result<u32> {
       let mut command = Vec::new();
       append_quoted(&mut command, exe.as_os_str());
       for arg in args {
@@ -575,7 +652,46 @@ mod windows {
          info.process_id,
          dll.display()
       );
-      Ok(())
+      Ok(info.process_id)
+   }
+
+   fn wait_for_window(pid: u32) {
+      use windows_sys::Win32::{Foundation::{HWND, LPARAM}, UI::WindowsAndMessaging::*};
+      unsafe extern "system" fn find(hwnd: HWND, param: LPARAM) -> i32 {
+         unsafe {
+            let pair = &mut *(param as *mut (u32, bool));
+            let mut found = 0;
+            GetWindowThreadProcessId(hwnd, &mut found);
+            if found == pair.0 && IsWindowVisible(hwnd) != 0 && GetWindowTextLengthW(hwnd) > 0 {
+               pair.1 = true;
+               return 0;
+            }
+            1
+         }
+      }
+      let started = std::time::Instant::now();
+      let mut pair = (pid, false);
+      while started.elapsed() < Duration::from_secs(15) {
+         unsafe { EnumWindows(Some(find), (&mut pair as *mut (u32, bool)) as LPARAM); }
+         if pair.1 { break; }
+         thread::sleep(Duration::from_millis(100));
+      }
+   }
+
+   fn runtime_marker(path: &Path) -> Option<String> {
+      marker_in(&fs::read(path).ok()?)
+   }
+
+   fn marker_in(bytes: &[u8]) -> Option<String> {
+      let prefix = b"phoenix-version:";
+      bytes.windows(prefix.len()).enumerate().filter(|(_, w)| *w == prefix).find_map(|(at, _)| {
+         let tail = bytes.get(at + prefix.len()..)?;
+         let end = tail.iter().take(100).position(|b| *b == b';')?;
+         let version = std::str::from_utf8(&tail[..end]).ok()?;
+         (version.starts_with(|c: char| c.is_ascii_digit())
+            && version.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_')))
+            .then(|| version.to_owned())
+      })
    }
 
    /// Copies `dll` into the child and queues `LoadLibraryW` on its main
@@ -624,6 +740,7 @@ mod windows {
       home: &Path,
       self_updated: bool,
       update_only: bool,
+      checked_manifest: Option<Option<&str>>,
    ) -> misstep::Result<Option<PathBuf>> {
       fs::create_dir_all(home)?;
       let launcher = home.join("sunbird.exe");
@@ -638,6 +755,8 @@ mod windows {
          // Missing shortcuts never stop Discord from starting, and a shortcut
          // the user deleted stays deleted until they run the installer again.
          let _ = crate::shortcuts::sync(local, &launcher, false);
+      } else if self_updated {
+         let _ = crate::shortcuts::refresh(&launcher);
       }
       let dll = home.join("phoenix.dll");
       let auto = update_only || auto_update(local);
@@ -646,8 +765,11 @@ mod windows {
          return Ok(Some(dll));
       }
       let updated = site().and_then(|site| {
-         let manifest =
-            crate::http::text(&format!("{site}/version.json"), Duration::from_secs(10))?;
+         let manifest = match checked_manifest {
+            Some(Some(text)) => text.to_owned(),
+            Some(None) => misstep::bail!("Sunbird's update feed is unavailable"),
+            None => crate::http::text(&format!("{site}/version.json"), Duration::from_secs(10))?,
+         };
          // A failed self-update never stops Discord from starting with this
          // launcher.
          if auto
@@ -904,6 +1026,13 @@ mod windows {
             super::append_quoted(&mut command, arg.as_ref());
             assert_eq!(String::from_utf16(&command).unwrap(), quoted);
          }
+      }
+
+      #[test]
+      fn skips_invalid_version_markers() {
+         let bytes = b"phoenix-version:\xc0\x01;\x00phoenix-version:2026.12.05.2059-acccc0f;";
+         assert_eq!(super::marker_in(bytes).as_deref(), Some("2026.12.05.2059-acccc0f"));
+         assert!(super::marker_in(b"phoenix-version:;").is_none());
       }
 
       #[test]

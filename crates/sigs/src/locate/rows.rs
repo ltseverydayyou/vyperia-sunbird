@@ -97,6 +97,80 @@ pub enum Recipient {
    Props { child: usize },
 }
 
+
+#[derive(Clone, Copy, Debug)]
+pub struct NativeDm {
+   pub item: usize,
+   pub render: usize,
+   pub lookup: usize,
+   pub state: usize,
+   pub remeasure: usize,
+   pub cache: usize,
+}
+
+#[derive(Clone, Copy)]
+struct DmBuild {
+   row: usize,
+   item: usize,
+   render: usize,
+   lookup: usize,
+   state: usize,
+   remeasure: usize,
+   label: usize,
+   cache: usize,
+   item_size: usize,
+}
+
+const DM_BUILDS: [DmBuild; 2] = [
+   DmBuild { row: 0xd64401, item: 0xf78585c, render: 0xf7864f9,
+      lookup: 0x99353ee, state: 0xb096ed0, remeasure: 0x74965c0,
+      label: 0x16fcac58, cache: 0x4c8, item_size: 1999 },
+   DmBuild { row: 0x255abda, item: 0x2568cec, render: 0x25699cb,
+      lookup: 0x8253c63, state: 0x254b880, remeasure: 0x5f1870,
+      label: 0x12cfbef8, cache: 0x4d8, item_size: 1973 },
+];
+
+fn relative_target(image: &phoenix_hook::image::Image<'_>, at: usize, prefix: &[u8]) -> Option<usize> {
+   if image.read(at, prefix.len()) != Some(prefix) { return None; }
+   let end = at.checked_add(prefix.len())?.checked_add(4)?;
+   let bytes: [u8; 4] = image.read(at + prefix.len(), 4)?.try_into().ok()?;
+   end.checked_add_signed(i32::from_le_bytes(bytes) as isize)
+}
+
+pub fn native_dm(image: &phoenix_hook::image::Image<'_>, row: DmRow, rail: super::rail::List) -> Found<NativeDm> {
+   let base = image.pdata.ok_or("native DM grouping needs PE64 unwind data")?.image_base;
+   let build = DM_BUILDS.iter().find(|build| row.func.checked_sub(base) == Some(build.row)
+      && rail.remeasure.checked_sub(base) == Some(build.remeasure))
+      .ok_or("unsupported Phoenix native DM grouping layout")?;
+   let found = NativeDm {
+      item: base + build.item, render: base + build.render, lookup: base + build.lookup,
+      state: base + build.state, remeasure: rail.remeasure, cache: build.cache,
+   };
+   let exact = |start, size| image.function_bounds(start) == Some((start, start + size));
+   let prologue = |at, bytes: &[u8]| image.read(at, bytes.len()) == Some(bytes);
+   if !exact(found.item, build.item_size)
+      || !exact(found.render, 1057) || !exact(found.lookup, 164)
+      || !exact(found.state, 78) || !exact(found.remeasure, 170)
+      || rail.borrow != 0x10
+      || !prologue(found.item, &[0x55,0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x56,0x57,0x53])
+      || !prologue(found.render, &[0x55,0x41,0x57,0x41,0x56,0x41,0x54,0x56,0x57,0x53])
+      || !prologue(found.lookup, &[0x56,0x57,0x48,0x83,0xec,0x48,0x48,0x8d,0x42,0x28])
+      || !prologue(found.state, &[0x56,0x57,0x48,0x83,0xec,0x38,0x48,0x8b,0x31])
+      || relative_target(image, found.render + 0x41, &[0xe8]) != Some(found.state)
+      || relative_target(image, found.item + 0x12c, &[0xe8]) != Some(found.lookup)
+      || relative_target(image, found.render + 0x16e, &[0x4c,0x8d,0x05]) != Some(base + build.label)
+      || image.read(base + build.label, 11) != Some(b"dm-list-box")
+      || !prologue(found.render + 0x37, &[0x49,0x81,0xc7])
+      || image.read(found.render + 0x3a, 4) != Some(&(build.cache as u32).to_le_bytes())
+      || !prologue(found.render + 0xa8, &[0x48,0x8b,0x40,0x28])
+   {
+      return Err("native DM grouping binary verification failed".to_owned());
+   }
+   super::entry_moved(image, found.item)?;
+   super::entry_moved(image, found.render)?;
+   Ok(found)
+}
+
 /// A function's steps with the registers before each.
 struct Code {
    steps: Vec<Step>,

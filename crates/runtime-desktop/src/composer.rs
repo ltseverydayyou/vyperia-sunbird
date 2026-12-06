@@ -65,7 +65,7 @@ pub mod buttons {
       type StateFn = unsafe extern "C" fn(usize) -> usize;
       type MeasureFn = unsafe extern "C" fn(usize);
       struct Hooks { item: ItemFn, lookup: usize }
-      struct Render { original: RenderFn, state: StateFn, remeasure: MeasureFn }
+      struct Render { original: RenderFn, state: StateFn, remeasure: MeasureFn, cache: usize }
       static HOOKS: OnceLock<Hooks> = OnceLock::new();
       static RENDER: OnceLock<Render> = OnceLock::new();
       static BUTTONS: Mutex<Vec<Button>> = Mutex::new(Vec::new());
@@ -92,35 +92,28 @@ pub mod buttons {
       pub fn install(image: &Image<'static>, ix: &crate::located::LazyIndex<'_>) {
          #[cfg(all(windows, target_arch="x86_64"))]
          {
-            if !gpui::supports_push_any() { return; }
-            let Ok(row) = crate::located::DM_ROW.get(ix) else { return; };
-            let Some(base) = row.func.checked_sub(0xd64401) else { return; };
-            let item = base + 0xf78585c;
-            let render = base + 0xf7864f9;
-            let lookup = base + 0x99353ee;
-            let state = base + 0xb096ed0;
-            let Ok(rail) = crate::located::RAIL_LIST.get(ix) else { return; };
-            if rail.remeasure != base + 0x74965c0
-               || image.read(base+0x16fcac58,11) != Some(b"dm-list-box")
-               || image.read(item,12) != Some(&[0x55,0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x56,0x57,0x53])
-               || image.read(render,10) != Some(&[0x55,0x41,0x57,0x41,0x56,0x41,0x54,0x56,0x57,0x53])
-               || image.read(lookup,7) != Some(&[0x56,0x57,0x48,0x83,0xec,0x48,0x48])
-               || !image.is_code(state) {
-               log::warn!("native DM grouping: unsupported Phoenix binary");
-               return;
-            }
-            let Some(original) = (unsafe { crate::hook_sret::<RenderFn>(image,render,render_hook as *const () as usize,"native DM list") }) else { return; };
-            let _ = RENDER.set(Render { original, state: unsafe { std::mem::transmute::<usize,StateFn>(state) }, remeasure: unsafe { std::mem::transmute::<usize,MeasureFn>(rail.remeasure) } });
-            let Some(original) = (unsafe { crate::hook_sret::<ItemFn>(image,item,item_hook as *const () as usize,"native DM items") }) else { return; };
-            let _ = HOOKS.set(Hooks { item:original, lookup });
+            let found = (|| {
+               if !gpui::supports_push_any() { return Err("native elements unavailable".to_owned()); }
+               let row = crate::located::DM_ROW.get(ix)?;
+               let rail = crate::located::RAIL_LIST.get(ix)?;
+               phoenix_sigs::locate::rows::native_dm(image, row, rail)
+            })();
+            let found = match found {
+               Ok(found) => found,
+               Err(err) => { log::warn!("native DM grouping: {err}"); return; }
+            };
+            let Some(original) = (unsafe { crate::hook_sret::<RenderFn>(image,found.render,render_hook as *const () as usize,"native DM list") }) else { return; };
+            let _ = RENDER.set(Render { original, state: unsafe { std::mem::transmute::<usize,StateFn>(found.state) }, remeasure: unsafe { std::mem::transmute::<usize,MeasureFn>(found.remeasure) }, cache: found.cache });
+            let Some(original) = (unsafe { crate::hook_sret::<ItemFn>(image,found.item,item_hook as *const () as usize,"native DM items") }) else { return; };
+            let _ = HOOKS.set(Hooks { item:original, lookup: found.lookup });
             READY.store(true, Ordering::Release);
             log::info!("native DM grouping enabled");
          }
       }
       unsafe extern "C" fn render_hook(out:usize, ws:usize, cache:usize, win:usize, cx:usize) -> usize {
          let r = RENDER.wait();
-         if cache != 0 && DIRTY.swap(false,Ordering::AcqRel) {
-            let state = unsafe { (r.state)(cache+0x4c8) };
+         if ready() && cache != 0 && DIRTY.swap(false,Ordering::AcqRel) {
+            let state = unsafe { (r.state)(cache+r.cache) };
             if state != 0 {
                let field = state+0x28;
                let rc = unsafe { (field as *const usize).read_unaligned() };

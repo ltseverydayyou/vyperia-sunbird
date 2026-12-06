@@ -103,3 +103,7 @@
 !/vyperia/tests/*.test.mjs
 !/vyperia/platform-art/
 !/vyperia/platform-art/*.png
+
+# Windows launcher icon (derived from the Android adaptive icon)
+!crates/inject/assets/
+!crates/inject/assets/sunbird.ico
