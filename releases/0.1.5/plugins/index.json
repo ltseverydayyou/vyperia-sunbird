@@ -1,0 +1,272 @@
+[
+  {
+    "name": "vyperia-always-expand-roles",
+    "description": "Port to Discord Phoenix (Rust). Original by Chloe (https://discord.com/users/1084592643784331324).",
+    "format": "wasm"
+  },
+  {
+    "name": "vyperia-anonymise-file-names",
+    "description": "Port to Discord Phoenix (Rust). Original by fawn (https://discord.com/users/336678828233588736)."
+  },
+  {
+    "name": "vyperia-blur-nsfw",
+    "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560).",
+    "format": "wasm"
+  },
+  {
+    "name": "vyperia-call-timer",
+    "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560).",
+    "format": "wasm"
+  },
+  {
+    "name": "vyperia-clear-urls",
+    "description": "Port to Discord Phoenix (Rust). Original by adryd (https://github.com/Vendicated/Vencord/blob/392d76fe6fb49f95edf5493cbcb687693338c541/src/plugins/clearURLs/index.ts), thororen (https://discord.com/users/848339671629299742)."
+  },
+  {
+    "name": "vyperia-client-theme",
+    "description": "Port to Discord Phoenix (Rust). Original by Nuckyz (https://discord.com/users/235834946571337729)."
+  },
+  {
+    "name": "vyperia-copy-emoji-markdown",
+    "description": "Port to Discord Phoenix (Rust). Original by Happy enderman (https://discord.com/users/1083437693347827764), Vishnya (https://discord.com/users/282541644484575233)."
+  },
+  {
+    "name": "vyperia-copy-file-contents",
+    "description": "Port to Discord Phoenix (Rust). Original by Obsidian (https://discord.com/users/683171006717755446), Nuckyz (https://discord.com/users/235834946571337729)."
+  },
+  {
+    "name": "vyperia-copy-sticker-links",
+    "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560), byeoon (https://discord.com/users/1167275288036655133)."
+  },
+  {
+    "name": "vyperia-copy-user-urls",
+    "description": "Port to Discord Phoenix (Rust). Original by castdrian (https://discord.com/users/224617799434108928)."
+  },
+  {
+    "name": "vyperia-custom-commands",
+    "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560), Luny (https://discord.com/users/821472922140803112)."
+  },
+  {
+    "name": "vyperia-dearrow",
+    "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560).",
+    "format": "wasm"
+  },
+  {
+    "name": "vyperia-disable-call-idle",
+    "description": "Port to Discord Phoenix (Rust). Original by Nuckyz (https://discord.com/users/235834946571337729)."
+  },
+  {
+    "name": "vyperia-force-owner-crown",
+    "description": "Port to Discord Phoenix (Rust). Original by D3SOX (https://discord.com/users/201052085641281538), Nickyux (https://discord.com/users/427146305651998721)."
+  },
+  {
+    "name": "vyperia-friend-invites",
+    "description": "Port to Discord Phoenix (Rust). Original by afn (https://discord.com/users/420043923822608384), Dziurwa (https://discord.com/users/1001086404203389018)."
+  },
+  {
+    "name": "vyperia-friends-since",
+    "description": "Port to Discord Phoenix (Rust). Original by Elvyra (https://discord.com/users/708275751816003615), Antti (https://discord.com/users/312974985876471810)."
+  },
+  {
+    "name": "vyperia-image-filename",
+    "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560)."
+  },
+  {
+    "name": "vyperia-image-link",
+    "description": "Port to Discord Phoenix (Rust). Original by Kyuuhachi (https://discord.com/users/236588665420251137), Sqaaakoi (https://discord.com/users/259558259491340288)."
+  },
+  {
+    "name": "vyperia-member-count",
+    "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560), Commandtechno (https://discord.com/users/296776625432035328), Apexo (https://discord.com/users/228548952687902720)."
+  },
+  {
+    "name": "vyperia-message-click-actions",
+    "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560)."
+  },
+  {
+    "name": "vyperia-message-latency",
+    "description": "Port to Discord Phoenix (Rust). Original by arHSM (https://discord.com/users/841509053422632990)."
+  },
+  {
+    "name": "vyperia-message-link-embeds",
+    "description": "Port to Discord Phoenix (Rust). Original by sunnie (https://discord.com/users/406028027768733696), V (https://discord.com/users/343383572805058560), RyanCaoDev (https://discord.com/users/952235800110694471)."
+  },
+  {
+    "name": "vyperia-message-logger",
+    "description": "Port to Discord Phoenix (Rust). Original by rushii (https://discord.com/users/295190422244950017), V (https://discord.com/users/343383572805058560), AutumnVN (https://discord.com/users/393694671383166998), Nickyux (https://discord.com/users/427146305651998721), Kyuuhachi (https://discord.com/users/236588665420251137).",
+    "format": "wasm"
+  },
+  {
+    "name": "vyperia-more-quick-reactions",
+    "description": "Port to Discord Phoenix (Rust). Original by i am me (https://discord.com/users/984392761929256980).",
+    "format": "wasm"
+  },
+  {
+    "name": "vyperia-mutual-group-dms",
+    "description": "Port to Discord Phoenix (Rust). Original by amia (https://discord.com/users/142007603549962240)."
+  },
+  {
+    "name": "vyperia-no-blocked-messages",
+    "description": "Port to Discord Phoenix (Rust). Original by rushii (https://discord.com/users/295190422244950017), Samu (https://discord.com/users/702973430449832038), jamesbt365 (https://discord.com/users/158567567487795200).",
+    "format": "wasm"
+  },
+  {
+    "name": "vyperia-no-pending-count",
+    "description": "Port to Discord Phoenix (Rust). Original by amia (https://discord.com/users/142007603549962240)."
+  },
+  {
+    "name": "vyperia-no-profile-themes",
+    "description": "Port to Discord Phoenix (Rust). Original by TheKodeToad (https://discord.com/users/706152404072267788)."
+  },
+  {
+    "name": "vyperia-no-reply-mention",
+    "description": "Port to Discord Phoenix (Rust). Original by DustyAngel47 (https://discord.com/users/714583473804935238), rae (https://discord.com/users/1398136199503282277), pylix (https://discord.com/users/492949202121261067), outfoxxed (https://discord.com/users/837425748435796060)."
+  },
+  {
+    "name": "vyperia-permissions-viewer",
+    "description": "Port to Discord Phoenix (Rust). Original by Nuckyz (https://discord.com/users/235834946571337729), V (https://discord.com/users/343383572805058560).",
+    "format": "wasm"
+  },
+  {
+    "name": "vyperia-pin-dms",
+    "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560), Syncxv (https://discord.com/users/549244932213309442).",
+    "format": "wasm"
+  },
+  {
+    "name": "vyperia-platform-indicators",
+    "description": "Port to Discord Phoenix (Rust). Original by kemo (https://discord.com/users/715746190813298788), sunnie (https://discord.com/users/406028027768733696), Nuckyz (https://discord.com/users/235834946571337729), V (https://discord.com/users/343383572805058560)."
+  },
+  {
+    "name": "vyperia-preview-message",
+    "description": "Port to Discord Phoenix (Rust). Original by Syncxv (https://discord.com/users/549244932213309442)."
+  },
+  {
+    "name": "vyperia-quick-mention",
+    "description": "Port to Discord Phoenix (Rust). Original by kemo (https://discord.com/users/715746190813298788)."
+  },
+  {
+    "name": "vyperia-read-all-notifications-button",
+    "description": "Port to Discord Phoenix (Rust). Original by kemo (https://discord.com/users/715746190813298788).",
+    "format": "wasm"
+  },
+  {
+    "name": "vyperia-relationship-notifier",
+    "description": "Port to Discord Phoenix (Rust). Original by nick (https://discord.com/users/347884694408265729).",
+    "format": "wasm"
+  },
+  {
+    "name": "vyperia-reply-timestamp",
+    "description": "Port to Discord Phoenix (Rust). Original by Kyuuhachi (https://discord.com/users/236588665420251137)."
+  },
+  {
+    "name": "vyperia-reverse-image-search",
+    "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560), Nuckyz (https://discord.com/users/235834946571337729)."
+  },
+  {
+    "name": "vyperia-review-db",
+    "description": "Port to Discord Phoenix (Rust). Original by mantikafasi (https://discord.com/users/287555395151593473), V (https://discord.com/users/343383572805058560).",
+    "format": "wasm"
+  },
+  {
+    "name": "vyperia-role-color-everywhere",
+    "description": "Port to Discord Phoenix (Rust). Original by King Fish (https://discord.com/users/499400512559382538), lewisakura (https://discord.com/users/96269247411400704), AutumnVN (https://discord.com/users/393694671383166998), Kyuuhachi (https://discord.com/users/236588665420251137), jamesbt365 (https://discord.com/users/158567567487795200)."
+  },
+  {
+    "name": "vyperia-send-timestamps",
+    "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560), \\\\GGTyler\\\\ (https://discord.com/users/143117463788191746), Grzesiek11 (https://discord.com/users/368475654662127616)."
+  },
+  {
+    "name": "vyperia-server-info",
+    "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560), Nuckyz (https://discord.com/users/235834946571337729)."
+  },
+  {
+    "name": "vyperia-server-list-indicators",
+    "description": "Port to Discord Phoenix (Rust). Original by dzshn (https://discord.com/users/310449948011528192).",
+    "format": "wasm"
+  },
+  {
+    "name": "vyperia-show-connections",
+    "description": "Port to Discord Phoenix (Rust). Original by TheKodeToad (https://discord.com/users/706152404072267788)."
+  },
+  {
+    "name": "vyperia-show-me-your-name",
+    "description": "Port to Discord Phoenix (Rust). Original by Rini (https://discord.com/users/1079479184478441643), TheKodeToad (https://discord.com/users/706152404072267788), rae (https://discord.com/users/1398136199503282277)."
+  },
+  {
+    "name": "vyperia-show-timeout-duration",
+    "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560), Sqaaakoi (https://discord.com/users/259558259491340288)."
+  },
+  {
+    "name": "vyperia-silent-message-toggle",
+    "description": "Port to Discord Phoenix (Rust). Original by Nuckyz (https://discord.com/users/235834946571337729), CatNoir (https://discord.com/users/260371016348336128)."
+  },
+  {
+    "name": "vyperia-silent-typing",
+    "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560), Rini (https://discord.com/users/1079479184478441643), Im_Banana (https://discord.com/users/635250116688871425)."
+  },
+  {
+    "name": "vyperia-sort-friend-requests",
+    "description": "Port to Discord Phoenix (Rust). Original by Megumin (https://discord.com/users/545581357812678656)."
+  },
+  {
+    "name": "vyperia-spotify-crack",
+    "description": "Port to Discord Phoenix (Rust). Original by Cynosphere (https://discord.com/users/150745989836308480), Nuckyz (https://discord.com/users/235834946571337729).",
+    "format": "wasm"
+  },
+  {
+    "name": "vyperia-text-replace",
+    "description": "Port to Discord Phoenix (Rust). Original by AutumnVN (https://discord.com/users/393694671383166998), TheKodeToad (https://discord.com/users/706152404072267788)."
+  },
+  {
+    "name": "vyperia-translate",
+    "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560), AshtonMemer (https://discord.com/users/373657230530052099).",
+    "format": "wasm"
+  },
+  {
+    "name": "vyperia-typing-indicator",
+    "description": "Port to Discord Phoenix (Rust). Original by Nuckyz (https://discord.com/users/235834946571337729), fawn (https://discord.com/users/336678828233588736), Sqaaakoi (https://discord.com/users/259558259491340288).",
+    "format": "wasm"
+  },
+  {
+    "name": "vyperia-unindent",
+    "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560)."
+  },
+  {
+    "name": "vyperia-unsuppress-embeds",
+    "description": "Port to Discord Phoenix (Rust). Original by rad (https://discord.com/users/610945092504780823), HypedDomi (https://discord.com/users/354191516979429376).",
+    "format": "wasm"
+  },
+  {
+    "name": "vyperia-user-messages-pronouns",
+    "description": "Port to Discord Phoenix (Rust). Original by Tyman (https://discord.com/users/487443883127472129), TheKodeToad (https://discord.com/users/706152404072267788), V (https://discord.com/users/343383572805058560), Elvyra (https://discord.com/users/708275751816003615)."
+  },
+  {
+    "name": "vyperia-user-voice-show",
+    "description": "Port to Discord Phoenix (Rust). Original by Nuckyz (https://discord.com/users/235834946571337729), LordElias (https://discord.com/users/319460781567639554)."
+  },
+  {
+    "name": "vyperia-valid-reply",
+    "description": "Port to Discord Phoenix (Rust). Original by newwares (https://discord.com/users/421405303951851520)."
+  },
+  {
+    "name": "vyperia-valid-user",
+    "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560), Dolfies (https://discord.com/users/852892297661906993).",
+    "format": "wasm"
+  },
+  {
+    "name": "vyperia-view-icons",
+    "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560), TheKodeToad (https://discord.com/users/706152404072267788), Nuckyz (https://discord.com/users/235834946571337729), verticalsync. (https://discord.com/users/1207087393929171095)."
+  },
+  {
+    "name": "vyperia-view-raw",
+    "description": "Port to Discord Phoenix (Rust). Original by King Fish (https://discord.com/users/499400512559382538), V (https://discord.com/users/343383572805058560), rad (https://discord.com/users/610945092504780823), lillith <3 (https://discord.com/users/799319081723232267)."
+  },
+  {
+    "name": "vyperia-voice-download",
+    "description": "Port to Discord Phoenix (Rust). Original by puv (https://discord.com/users/469441552251355137)."
+  },
+  {
+    "name": "vyperia-who-reacted",
+    "description": "Port to Discord Phoenix (Rust). Original by V (https://discord.com/users/343383572805058560), Kanna (https://discord.com/users/317728561106518019), newwares (https://discord.com/users/421405303951851520)."
+  }
+]
