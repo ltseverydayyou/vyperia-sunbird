@@ -4,7 +4,7 @@ Vencord plugin ports for Discord Phoenix. Each port uses Sunbird's plugin API an
 
 ## Install
 
-Run the [Vyperia Sunbird Windows x64 installer and launcher](https://ltseverydayyou.github.io/vyperia-sunbird/plugins/sunbird-windows-x86_64.exe). The installer displays the installed and published Sunbird and Phoenix builds. Select Stay to retain your current Phoenix, or Update to install the pinned newer build after reviewing compatibility notes. The new startup window reports download and startup progress. After it starts Phoenix, open **Settings → Sunbird → Install plugins** and choose the ports you want. The launcher, runtime, update manifest and complete plugin catalog are served directly by [Vyperia Sunbird Pages](https://vyperia-sunbird-cb9185.gitlab.io/).
+Run the [Vyperia Sunbird Windows x64 installer and launcher](https://ltseverydayyou.github.io/vyperia-sunbird/plugins/sunbird-windows-x86_64.exe). The installer displays the installed and published Sunbird and Phoenix builds. Select Stay to retain your current Phoenix, or Update to install the pinned newer build after reviewing compatibility notes. The new startup window reports download and startup progress. After it starts Phoenix, open **Settings → Sunbird → Install plugins** and choose the ports you want. The launcher, runtime, update manifest and complete plugin catalog are served directly by [Vyperia Sunbird Pages](https://ltseverydayyou.github.io/vyperia-sunbird/).
 
 To migrate from a release-based Vyperia launcher, quit Phoenix and run the Pages launcher once. Existing plugins and settings are retained.
 

@@ -40,11 +40,11 @@ use crate::{
 };
 /// This build's version, `<UTC commit date>-<short hash>` (`build.rs`).
 pub const VERSION: &str = env!("PHOENIX_VERSION");
-pub const SITE: &str = "https://gitlab.com/ltseverydayyou/vyperia-sunbird/";
+pub const SITE: &str = "https://github.com/ltseverydayyou/vyperia-sunbird/";
 pub const ASSETS: &str =
-   "https://vyperia-sunbird-cb9185.gitlab.io/";
+   "https://ltseverydayyou.github.io/vyperia-sunbird/";
 pub const DISCORD_BUILDS: &str =
-   "https://vyperia-sunbird-cb9185.gitlab.io/discord.json";
+   "https://ltseverydayyou.github.io/vyperia-sunbird/discord.json";
 
 /// Where `bundle-plugins.ts` reads the version from the loader the site ships.
 #[used]
