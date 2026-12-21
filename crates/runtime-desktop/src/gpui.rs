@@ -2727,7 +2727,7 @@ fn render_catalog_tab(
             box_div,
             b.text_block(
                "Fetching catalog...",
-               "Loading the Vyperia Sunbird catalog from GitLab.",
+               "Loading the Vyperia Sunbird catalog from GitHub.",
             ),
          );
          return b.push_div(root, box_div);
