@@ -4,13 +4,13 @@ Vencord plugin ports for Discord Phoenix. Each port uses Sunbird's plugin API an
 
 ## Install
 
-Run the [Vyperia Sunbird Windows x64 installer and launcher](https://vyperia-sunbird-cb9185.gitlab.io/plugins/sunbird-windows-x86_64.exe). The installer displays the installed and published Sunbird and Phoenix builds. Select Stay to retain your current Phoenix, or Update to install the pinned newer build after reviewing compatibility notes. The new startup window reports download and startup progress. After it starts Phoenix, open **Settings → Sunbird → Install plugins** and choose the ports you want. The launcher, runtime, update manifest and complete plugin catalog are served directly by [Vyperia Sunbird Pages](https://vyperia-sunbird-cb9185.gitlab.io/).
+Run the [Vyperia Sunbird Windows x64 installer and launcher](https://ltseverydayyou.github.io/vyperia-sunbird/plugins/sunbird-windows-x86_64.exe). The installer displays the installed and published Sunbird and Phoenix builds. Select Stay to retain your current Phoenix, or Update to install the pinned newer build after reviewing compatibility notes. The new startup window reports download and startup progress. After it starts Phoenix, open **Settings → Sunbird → Install plugins** and choose the ports you want. The launcher, runtime, update manifest and complete plugin catalog are served directly by [Vyperia Sunbird Pages](https://vyperia-sunbird-cb9185.gitlab.io/).
 
 To migrate from a release-based Vyperia launcher, quit Phoenix and run the Pages launcher once. Existing plugins and settings are retained.
 
 ```powershell
 $exe = Join-Path $env:TEMP 'Vyperia-Sunbird.exe'
-Invoke-WebRequest 'https://vyperia-sunbird-cb9185.gitlab.io/plugins/sunbird-windows-x86_64.exe' -OutFile $exe
+Invoke-WebRequest 'https://ltseverydayyou.github.io/vyperia-sunbird/plugins/sunbird-windows-x86_64.exe' -OutFile $exe
 Start-Process $exe -ArgumentList '--update-only' -Wait
 Start-Process (Join-Path $env:LOCALAPPDATA 'Vyperia Sunbird\sunbird.exe')
 ```
@@ -23,7 +23,7 @@ Reopen the installer using the Start Menu's **Vyperia Sunbird Setup** shortcut o
 
 ## Android ARM64
 
-Download the signed APK from the [latest GitLab release](https://gitlab.com/ltseverydayyou/vyperia-sunbird/-/releases/permalink/latest). Install it alongside regular Discord; its package name is `com.discord.phoenix`. Existing Vyperia installs with the matching signature can update in place. The APK uses the public upstream Phoenix test signing identity; verify the release SHA-256 before installing. Android uses its own Pages plugin catalog. Six desktop-only ports are currently unavailable on Android; see the [compatibility matrix](CROSS-PLATFORM-MATRIX.md) for known limitations.
+Download the signed APK from the [latest GitHub release](https://github.com/ltseverydayyou/vyperia-sunbird/releases/latest). Install it alongside regular Discord; its package name is `com.discord.phoenix`. Existing Vyperia installs with the matching signature can update in place. The APK uses the public upstream Phoenix test signing identity; verify the release SHA-256 before installing. Android uses its own Pages plugin catalog. Six desktop-only ports are currently unavailable on Android; see the [compatibility matrix](CROSS-PLATFORM-MATRIX.md) for known limitations.
 
 ## Platform Indicators and DevTools
 
