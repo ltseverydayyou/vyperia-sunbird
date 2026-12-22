@@ -1,10 +1,10 @@
 {
-  "loader": "2026.12.06.1610-750c7be",
+  "loader": "2026.12.21.1749-92678fe",
   "loader_crcs": {
-    "phoenix-windows-x86_64.dll": 3524327140
+    "phoenix-windows-x86_64.dll": 3816188353
   },
   "launcher_crcs": {
-    "sunbird-windows-x86_64.exe": 2978634105
+    "sunbird-windows-x86_64.exe": 123029452
   },
   "plugins": {
     "vyperia-anonymise-file-names": 442480193,
@@ -77,7 +77,7 @@
     "vyperia-valid-user": 1465624080
   },
   "sha256": {
-    "phoenix-windows-x86_64.dll": "4e76b030d186a460f3655b3f83db95e24114de36b854097b3c38e2f05784477d",
+    "phoenix-windows-x86_64.dll": "c435b15a97159a9e9d3175f54b7bad79bd5a74b762e07c02758604f000b3b9ef",
     "vyperia-always-expand-roles.wasm": "924862f3acd1fe26c33534914afc4d5fe879cb98198fd22ef01ba656e1b6d254",
     "vyperia-anonymise-file-names.js": "4fad9c651d3af43ca9babe739262b5201b99b0af09f5320fe9c07357862889ec",
     "vyperia-blur-nsfw.wasm": "b48f37043130941d2fe09e5d31065b7f400a9651500170118265a8c619ab02b8",
@@ -144,6 +144,6 @@
     "vyperia-who-reacted.js": "079abcd389ed84a04bf73814f8439f18cbc4828facbe9c84019f19032b77ad09",
     "PinDMs.wasm": "6a006563fd9702a7a49256543e37611954fce82e47fa9588c9bef4b46d23b6a1",
     "valid-user.wasm": "10e2a213fdebacd9babf4984f1afa1f5aa0a2e0c796bfaa5299b41eb94199920",
-    "sunbird-windows-x86_64.exe": "7fd1202ae0269387cae5ff7993e7ef3dbad9134c31900f6d1fd95ce72aa64b38"
+    "sunbird-windows-x86_64.exe": "61cb196028d3c01c86eea51041a656b33167fbdeaae477a4db60a4d8a4f2601c"
   }
 }
