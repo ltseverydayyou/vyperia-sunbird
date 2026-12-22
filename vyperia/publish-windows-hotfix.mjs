@@ -1,3 +1,4 @@
+import { syncPages } from "./sync-github-pages.mjs";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,7 +16,7 @@ const write = (p, obj) => writeFileSync(p, JSON.stringify(obj, null, 2) + "\n");
 const tmp = mkdtempSync(join(tmpdir(), "sunbird-windows-hotfix-"));
 const git = (...args) => execFileSync("git", args, {cwd:tmp, encoding:"utf8", stdio:["ignore","pipe","inherit"]}).trim();
 try {
-  git("-c", "core.autocrlf=false", "clone", "--depth", "1", "--single-branch", "--branch", "catalog-pages", "https://gitlab.com/ltseverydayyou/vyperia-sunbird.git", ".");
+  git("-c", "core.autocrlf=false", "clone", "--depth", "1", "--single-branch", "--branch", "catalog-pages", "https://github.com/ltseverydayyou/vyperia-sunbird.git", ".");
   git("config","core.autocrlf","false");
   if (readFileSync(join(tmp,"current"),"utf8").trim() !== version) throw new Error("Only the current release may be replaced");
   const dest = join(tmp,"releases",version);
@@ -55,4 +56,5 @@ try {
   git("commit","-m","pages: refresh Windows "+version+" launcher/runtime update");
   git("push","origin","catalog-pages");
   console.log(JSON.stringify({commit:git("rev-parse","HEAD"),loader:next.loader,sha256:next.sha256[loader],launcherSha256:next.sha256[launcher],changed}));
+  syncPages(tmp);
 } finally { rmSync(tmp,{recursive:true,force:true}); }

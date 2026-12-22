@@ -8,19 +8,17 @@ if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw 'Expected a semantic version' 
 $Stage=(Resolve-Path -LiteralPath $Stage).Path
 $Project='ltseverydayyou/vyperia-sunbird'
 $Tag="vyperia-$Version"
-$Pages='https://vyperia-sunbird-cb9185.gitlab.io'
+$Pages='https://ltseverydayyou.github.io/vyperia-sunbird'
 $Repo=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Push-Location $Repo
 try {
     $Ref=(git rev-parse HEAD).Trim()
     $Remote=(git ls-remote origin refs/heads/main) -split '\s+'
     if ($LASTEXITCODE -or $Remote[0] -ne $Ref) { throw 'Push main before publishing' }
-    $ProjectId=(glab api "projects/$([uri]::EscapeDataString($Project))" | ConvertFrom-Json).id
-    if ($LASTEXITCODE -or !$ProjectId) { throw 'Cannot find GitLab project' }
     $Manifest=Get-Content (Join-Path $Stage 'version.json') -Raw | ConvertFrom-Json
     if (!$Manifest.loader -or !$Manifest.loader_crcs.'phoenix-windows-x86_64.dll' -or !$Manifest.launcher_crcs.'sunbird-windows-x86_64.exe') { throw 'Invalid release manifest' }
     $Count=(Get-Content (Join-Path $Stage 'plugins/index.json') -Raw | ConvertFrom-Json).Count
-    if (!$Description) { $Description="Windows x64 launcher and runtime with $Count catalog entries. Downloads are hosted on GitLab Pages." }
+    if (!$Description) { $Description="Windows x64 launcher and runtime with $Count catalog entries. Downloads are hosted on GitHub Pages." }
     $VersionUrl="$Pages/releases/$Version"
     $Tmp=Join-Path ([IO.Path]::GetTempPath()) ('vyperia-release-'+[guid]::NewGuid().ToString('N'))
     [void][IO.Directory]::CreateDirectory($Tmp)
@@ -40,17 +38,19 @@ try {
         if (!$Ready) { throw 'Pages deployment has not published the staged manifest. Re-run after the pipeline succeeds.' }
         node vyperia/verify-pages.mjs $Stage $VersionUrl
         if ($LASTEXITCODE) { throw 'Pages asset verification failed' }
-        $Links=@()
-        foreach ($File in Get-ChildItem -LiteralPath $Stage -Recurse -File) {
-            $Relative=$File.FullName.Substring($Stage.Length+1).Replace('\','/')
-            $Url="$VersionUrl/$Relative"
-            $Links+=@{name=$File.Name;url=$Url;direct_asset_path="/$Relative";link_type='package'}
+        $Assets=@((Join-Path $Stage 'version.json'))
+        $Assets+=@(Get-ChildItem (Join-Path $Stage 'plugins') -Recurse -File | ForEach-Object FullName)
+        $Notes=Join-Path $Tmp 'release-notes.md'
+        [IO.File]::WriteAllText($Notes,$Description,(New-Object Text.UTF8Encoding($false)))
+        gh release create $Tag --repo $Project --target $Ref --title "Vyperia Sunbird $Version" --notes-file $Notes --draft @Assets
+        if ($LASTEXITCODE) {throw 'Upload failed; check the GitHub draft'}
+        $Uploaded=gh release view $Tag --repo $Project --json assets | ConvertFrom-Json
+        foreach ($Asset in $Assets) {
+            $RemoteAsset=@($Uploaded.assets | Where-Object name -eq ([IO.Path]::GetFileName($Asset)))
+            $Expected='sha256:'+(Get-FileHash $Asset -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($RemoteAsset.Count -ne 1 -or $RemoteAsset[0].digest -ne $Expected) {throw "Digest mismatch for $Asset"}
         }
-        $Body=@{name="Vyperia Sunbird $Version";tag_name=$Tag;ref=$Ref;description=$Description;assets=@{links=$Links}}
-        $Json=Join-Path $Tmp 'release-request.json'
-        [IO.File]::WriteAllText($Json,($Body|ConvertTo-Json -Depth 8),(New-Object Text.UTF8Encoding($false)))
-        & glab api --method POST --input $Json "projects/$ProjectId/releases" --silent
-        if ($LASTEXITCODE) { throw 'Release creation failed (Pages assets remain available)' }
-        Write-Output "Published https://gitlab.com/$Project/-/releases/$Tag; verified $($Links.Count) Pages assets."
+        gh release edit $Tag --repo $Project --draft=false
+        if ($LASTEXITCODE) {throw 'GitHub release publication failed'}
     } finally { Remove-Item -LiteralPath $Tmp -Recurse -Force }
 } finally { Pop-Location }

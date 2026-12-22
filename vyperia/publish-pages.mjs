@@ -1,3 +1,4 @@
+import { syncPages } from "./sync-github-pages.mjs";
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -25,7 +26,7 @@ for (const [map, ext] of [[manifest.plugins, ".js"], [manifest.wasm_plugins, ".w
     if (ext && !["PinDMs", "valid-user"].includes(name) && !names.has(name)) throw new Error("Unlisted plugin: " + name);
   }
 }
-const remote = "https://gitlab.com/ltseverydayyou/vyperia-sunbird.git";
+const remote = "https://github.com/ltseverydayyou/vyperia-sunbird.git";
 const tmp = mkdtempSync(join(tmpdir(), "sunbird-pages-"));
 const git = (...args) => execFileSync("git", args, { cwd: tmp, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }).trim();
 try {
@@ -52,23 +53,6 @@ try {
   const discord = join(process.cwd(), "web", "discord.json");
   cpSync(discord, join(dest, "discord.json"));
   writeFileSync(join(tmp, "current"), version + "\n");
-  writeFileSync(join(tmp, ".gitlab-ci.yml"), `deploy-pages:
-  image: alpine:3.20
-  script:
-    - mkdir -p public
-    - cp -R releases public/
-    - cp -R "releases/$(cat current)/." public/
-    - printf '<!doctype html><meta charset="utf-8"><title>Vyperia Sunbird</title><a href="plugins/index.json">Plugin catalog</a> | <a href="plugins/sunbird-windows-x86_64.exe">Windows launcher</a>' > public/index.html
-    - test -s public/platforms/windows-x86_64/version.json
-    - test -s public/platforms/android-arm64/version.json
-    - test -s public/plugins/index.json
-  pages: true
-  artifacts:
-    expire_in: never
-    paths: [public]
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "catalog-pages"'
-`);
   writeFileSync(join(tmp, ".gitattributes"), "* -text\n");
   git("add", "--all");
   git("commit", "-m", "pages: publish " + version);

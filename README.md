@@ -1,6 +1,6 @@
 # Vyperia Sunbird
 
-This GitLab fork develops Vencord plugin ports for Discord Phoenix.
+This GitHub fork develops Vencord plugin ports for Discord Phoenix.
 
 [Install the plugin pack](vyperia/README.md) · [Check plugin compatibility](vyperia/COMPATIBILITY.md)
 
